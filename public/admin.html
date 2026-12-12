@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1c5cab">
+<title>RallyFlare 管理画面</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/base.css?v=27">
+<style>
+  body { max-width: 860px; margin: 0 auto; padding: 32px 20px 60px; }
+  .panel {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin: 18px 0;
+  }
+  .panel h2 { font-size: 16px; margin-bottom: 12px; }
+  .panel p { margin: 6px 0; }
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 10px 0; }
+  input {
+    display: block; width: 100%; margin-top: 4px;
+    font: 600 16px var(--font); padding: 9px 12px;
+    border: 1.5px solid var(--hairline); border-radius: 8px; background: var(--page);
+  }
+  [hidden] { display: none !important; }
+  .back { font-size: 13px; }
+  .kv { margin: 10px 0; }
+  .kv .k { font-size: 12px; color: var(--muted); }
+  .kv code {
+    display: block; background: #f1f0ec; padding: 8px 10px; border-radius: 6px;
+    font-size: 13px; user-select: all; word-break: break-all; margin-top: 3px;
+  }
+  .invite-result { background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin-top: 12px; }
+  .invite-result .mailed { font-size: 13px; margin-bottom: 4px; }
+  .user-list { list-style: none; margin: 0; padding: 0; }
+  .user {
+    background: var(--page); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 14px; margin: 8px 0;
+  }
+  .user.disabled { opacity: 0.7; }
+  .user-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+  .user-email { font-weight: 700; word-break: break-all; margin-right: auto; }
+  .user-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .tag { font-size: 11px; font-weight: 600; border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; }
+  .btn.danger { color: var(--st-critical); border-color: var(--st-critical); }
+  .btn.danger-solid { background: var(--st-critical); border-color: var(--st-critical); color: #fff; }
+  .confirm {
+    margin-top: 8px; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--st-critical); background: #fbeeee; font-size: 13px;
+  }
+  .confirm .row { display: flex; gap: 6px; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<p class="back"><a href="index.html">← トップへ</a></p>
+<h1>RallyFlare 管理画面</h1>
+
+<div class="err" id="me-err"></div>
+
+<div class="panel" id="unconfigured-panel" hidden>
+  <h2>アカウント機能が未設定です</h2>
+  <p>サーバーに設定ファイル(<code>data/config.php</code>)がまだありません。</p>
+</div>
+
+<div class="panel" id="guest-panel" hidden>
+  <h2>ログインが必要です</h2>
+  <p><a href="index.html">トップ</a>から管理者のパスキーでログインしてください。</p>
+</div>
+
+<div class="panel" id="forbidden-panel" hidden>
+  <h2>管理者のみが使える画面です</h2>
+  <p>このアカウントには管理者の権限がありません。<a href="index.html">トップへ戻る</a></p>
+</div>
+
+<div id="admin" hidden>
+  <div class="panel">
+    <h2>主催者を招待</h2>
+    <p>メールアドレスに、パスキー登録用のリンク(24時間有効・1回限り)を送ります。
+      メールが届かないときは、下に表示されるリンクを本人に直接渡してください。</p>
+    <label>メールアドレス<input id="inv-email" type="email" autocomplete="off" placeholder="organizer@example.org"></label>
+    <button class="btn-lg" id="btn-invite">招待する</button>
+    <div class="err" id="inv-err"></div>
+    <div class="invite-result" id="inv-result" hidden>
+      <div class="mailed" id="inv-mailed"></div>
+      <div class="kv"><span class="k">招待リンク(<span id="inv-to"></span>)</span><code id="inv-link"></code></div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>利用者</h2>
+    <ul class="user-list" id="users"></ul>
+    <div class="err" id="users-err"></div>
+  </div>
+</div>
+
+<script src="lib/webauthn-util.js?v=27"></script>
+<script>
+(function () {
+  "use strict";
+  const $ = function (id) { return document.getElementById(id); };
+  const API = "api/";
+  const W = RallyWebAuthn;
+  const ROLE = { admin: "管理者", organizer: "主催者" };
+
+  let me = null;
+
+  async function api(path, body) {
+    const opt = { credentials: "same-origin" };
+    if (body !== undefined) {
+      opt.method = "POST";
+      opt.headers = { "Content-Type": "application/json" };
+      opt.body = JSON.stringify(body);
+    }
+    let res;
+    try {
+      res = await fetch(API + path, opt).then(function (r) { return r.json(); });
+    } catch (e) {
+      throw new Error("サーバーに接続できませんでした");
+    }
+    if (!res || !res.ok) {
+      const err = new Error(W.apiErrorText(res && res.error));
+      err.code = res && res.error;
+      throw err;
+    }
+    return res;
+  }
+
+  function fmtDate(ms) {
+    if (!ms) return "-";
+    const d = new Date(ms);
+    const p = function (n) { return String(n).padStart(2, "0"); };
+    return d.getFullYear() + "/" + p(d.getMonth() + 1) + "/" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  async function refresh() {
+    $("me-err").textContent = "";
+    try {
+      me = await api("auth.php?a=me");
+    } catch (e) {
+      me = null;
+      $("me-err").textContent = "ログイン状態を確認できませんでした: " + e.message;
+    }
+    const configured = !!(me && me.configured);
+    const user = me && me.user;
+    $("unconfigured-panel").hidden = !me || configured;
+    $("guest-panel").hidden = !(configured && !user);
+    $("forbidden-panel").hidden = !(configured && user && user.role !== "admin");
+    $("admin").hidden = !(configured && user && user.role === "admin");
+    if (configured && user && user.role === "admin") await load();
+    return me;
+  }
+
+  // ---- 利用者一覧 ----
+  async function load() {
+    $("users-err").textContent = "";
+    let res;
+    try {
+      res = await api("admin.php");
+    } catch (e) {
+      $("users-err").textContent = "一覧を読み込めませんでした: " + e.message;
+      return null;
+    }
+    renderUsers(res.users || []);
+    return res.users;
+  }
+
+  function renderUsers(users) {
+    const ul = $("users");
+    ul.textContent = "";
+    if (!users.length) ul.appendChild(el("li", "muted", "利用者がいません。"));
+    users.forEach(function (u) {
+      const self = !!(me && me.user && me.user.id === u.id);
+      const li = el("li", "user" + (u.disabled ? " disabled" : ""));
+      const head = el("div", "user-head");
+      head.appendChild(el("span", "user-email", u.email));
+      head.appendChild(el("span", "tag", ROLE[u.role] || u.role));
+      if (u.disabled) head.appendChild(el("span", "tag", "停止中"));
+      if (u.invitePending) head.appendChild(el("span", "tag", "招待中"));
+      if (self) head.appendChild(el("span", "tag", "自分"));
+
+      if (!self) {
+        // 自分自身の初期化はサーバーも拒否する(400 cannot reset yourself)。自分の端末は account.html で管理する
+        const reset = el("button", "btn", "パスキーを初期化して再招待");
+        reset.type = "button";
+        reset.addEventListener("click", function () { openResetConfirm(li, u); });
+        head.appendChild(reset);
+
+        const tog = el("button", u.disabled ? "btn" : "btn danger", u.disabled ? "再開" : "停止");
+        tog.type = "button";
+        tog.addEventListener("click", async function () {
+          tog.disabled = true;
+          try {
+            await setDisabled(u.id, !u.disabled);
+          } catch (e) {
+            $("users-err").textContent = e.message;
+            tog.disabled = false;
+          }
+        });
+        head.appendChild(tog);
+      }
+      li.appendChild(head);
+      li.appendChild(el("div", "user-meta",
+        "パスキー " + (u.credentials || 0) + "個 ・ イベント " + (u.events || 0) + "件 ・ 登録 " + fmtDate(u.created)));
+      ul.appendChild(li);
+    });
+  }
+
+  function openResetConfirm(li, u) {
+    if (li.querySelector(".confirm")) return;
+    const box = el("div", "confirm");
+    box.appendChild(el("div", "", u.email + " のパスキーとログイン中のセッションをすべて消し、新しい招待を出します。本人は招待リンクから登録し直すまでログインできません。"));
+    const row = el("div", "row");
+    const ok = el("button", "btn danger-solid", "初期化して再招待");
+    ok.type = "button";
+    const cancel = el("button", "btn", "やめる");
+    cancel.type = "button";
+    row.appendChild(ok);
+    row.appendChild(cancel);
+    box.appendChild(row);
+    const err = el("div", "err");
+    box.appendChild(err);
+    li.appendChild(box);
+    cancel.addEventListener("click", function () { box.remove(); });
+    ok.addEventListener("click", async function () {
+      ok.disabled = true;
+      err.textContent = "";
+      try {
+        await invite(u.email, true);
+      } catch (e) {
+        err.textContent = e.message;
+        ok.disabled = false;
+      }
+    });
+  }
+
+  // ---- 招待 / 停止 ----
+  async function invite(email, reset) {
+    const body = { email: email };
+    if (reset) body.reset = true;
+    const res = await api("admin.php?a=invite", body);
+    showInvite(res);
+    await load();
+    return res;
+  }
+
+  function showInvite(res) {
+    $("inv-mailed").textContent = res.mailed ? "招待メールを送りました。" : "メールを送れませんでした。下のリンクを本人に直接渡してください。";
+    $("inv-to").textContent = (res.user && res.user.email) || "";
+    $("inv-link").textContent = res.link || "";
+    $("inv-result").hidden = false;
+    $("inv-result").scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+
+  async function setDisabled(id, disabled) {
+    const res = await api("admin.php?a=disable", { id: id, disabled: !!disabled });
+    await load();
+    return res;
+  }
+
+  $("btn-invite").addEventListener("click", async function () {
+    $("inv-err").textContent = "";
+    const email = $("inv-email").value.trim();
+    if (!/^[^@\s]+@[^@\s]+$/.test(email)) { $("inv-err").textContent = "メールアドレスを確認してください"; return; }
+    this.disabled = true;
+    try {
+      await invite(email, false);
+      $("inv-email").value = "";
+    } catch (e) {
+      $("inv-err").textContent = e.message;
+    }
+    this.disabled = false;
+  });
+
+  refresh();
+
+  // 手動検証フック
+  window.__rallyAdmin = {
+    refresh: refresh,
+    me: function () { return me; },
+    load: load,
+    invite: invite,
+    setDisabled: setDisabled,
+  };
+})();
+</script>
+</body>
+</html>

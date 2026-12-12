@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>コース登録 — RallyFlare モックアップ</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/common.css">
+<link rel="stylesheet" href="css/course-setup.css">
+<style>
+  /* このページだけの差分 */
+  #side-note {
+    font-size: 11.5px; line-height: 1.45; color: #6b4d00;
+    background: #fdf3d7; border-bottom: 1px solid #e0c368; padding: 6px 12px;
+  }
+  #side-note b { font-weight: 700; }
+  #side-note a { color: inherit; }
+  .vtx-marker {
+    width: 16px !important; height: 16px !important;
+    border-radius: 50%; background: #b34a1a; border: 2px solid #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45); cursor: move;
+  }
+  .poi-badge-edit {
+    display: flex; align-items: center; justify-content: center;
+    width: 20px !important; height: 20px !important;
+    border-radius: 4px; background: #52514e; border: 2px solid #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    font: 700 11px/1 var(--font); color: #fff; cursor: move;
+  }
+  .poi-badge-edit.tone-ss { background: #b34a1a; }
+  .poi-badge-edit.tone-base { background: #5a4fc4; }
+  .rule-row {
+    display: flex; align-items: center; gap: 6px;
+    font-size: 12.5px; color: var(--ink-2);
+    padding: 6px 10px; margin: 0 10px 6px;
+    border: 1px solid var(--hairline); border-radius: 6px; background: var(--surface-1);
+  }
+  .rule-row input[type="number"] {
+    width: 62px; font: 600 13px var(--font); padding: 3px 6px;
+    border: 1px solid var(--hairline); border-radius: 5px; text-align: right;
+  }
+  .stat { font-size: 12px; color: var(--ink-2); padding: 0 12px 6px; line-height: 1.6; }
+  .stat b { font-weight: 700; color: var(--ink); }
+  #name-input {
+    font: 700 13.5px var(--font); width: 190px;
+    padding: 2px 6px; border: 1px solid var(--hairline); border-radius: 5px;
+  }
+</style>
+</head>
+<body>
+
+<header id="topbar">
+  <div class="brand">
+    <span class="brand-mark">RallyFlare</span>
+    <span class="brand-sub">コース登録(対策後)</span>
+  </div>
+  <div class="steps">
+    <span class="step now">① SSの範囲を大まかに囲む</span>
+    <span class="step-arrow">→</span>
+    <span class="step">② SS名と速度基準を入力</span>
+    <span class="step-arrow">→</span>
+    <span class="step">③ 保存</span>
+  </div>
+  <div class="demo-controls" title="モックアップ専用">
+    <span class="demo-tag">デモ: SSエリアを入力済みの状態から始まります</span>
+  </div>
+</header>
+
+<main>
+  <div id="map"></div>
+
+  <aside id="side">
+    <div id="side-note">
+      下見走行の軌跡もリエゾン区間も登録しません。登録するのは
+      <b>SSを大まかに囲んだ面ひとつ</b>と、<b>SSエリア外に適用する速度基準ひとつ</b>だけです。
+      区間ごとの制限速度という考え方はなくなりました。
+    </div>
+
+    <section id="howto">
+      <b>使い方</b>: 地図をクリックすると頂点が追加され、SSエリアの外形になります。
+      頂点は<b>ドラッグで移動</b>、<b>クリックで削除</b>。
+      <b>粗いままで構いません</b> — 道路形状をなぞる必要はありません。
+      <b>S / F / SP</b> の地点(POI)はドラッグで移動できます。
+    </section>
+
+    <section id="sections-wrap">
+      <h2>SSエリア</h2>
+      <div id="sections"></div>
+      <div class="stat" id="area-stat"></div>
+      <h2>SSエリア外のルール</h2>
+      <div class="rule-row">
+        速度基準
+        <input type="number" id="limit-input" min="10" max="200" step="5" value="60"> km/h 以上が
+        <input type="number" id="hold-input" min="1" max="60" step="1" value="10"> 秒継続でアラート
+      </div>
+      <div class="sec-actions">
+        <button class="btn" id="btn-undo">↶ 最後の頂点を取り消し</button>
+        <button class="btn" id="btn-clear">すべてクリア</button>
+        <button class="btn" id="btn-demo">デモの形に戻す</button>
+      </div>
+    </section>
+
+    <section id="output-wrap">
+      <h2>生成される track-model <span class="muted">(SSエリア1件のみ)</span></h2>
+      <div id="validate-line"></div>
+      <pre id="json-preview"></pre>
+      <div class="sec-actions">
+        <button class="btn" id="btn-full">全文を表示/隠す</button>
+        <button class="btn" id="btn-copy">JSONをコピー</button>
+        <button class="btn primary" id="btn-save">バリデータを通して保存(モック)</button>
+      </div>
+      <textarea id="json-full" hidden readonly></textarea>
+    </section>
+  </aside>
+</main>
+
+<div id="toast" hidden></div>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/ss-area.js"></script>
+<script src="js/course-setup-after.js"></script>
+</body>
+</html>

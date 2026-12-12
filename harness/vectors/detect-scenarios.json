@@ -1,0 +1,83 @@
+{
+  "description": "検知 golden シナリオ。ゾーンは special(SSエリア内)/ outside(SSエリア外)。速度超過は outside で 60km/h 以上が10秒継続(絶対基準)。evaluate(ruleset, samples, events, atT)(harness/lib/detect-reference.mjs)が満たすべき期待アラート。public/packs/rally/ruleset.json を用い、rally-mvp.md 5.3 と対応。speedSeriesKph は区分ごとの定速(harness が 0..lastSampleT を 1Hz サンプルへ展開)。checks: {atSec,type,level}=そのアラートが存在 / {atSec,type,absent}=その型が不在 / {atSec,none}=無アラート。停止の段階は「停止開始からの継続秒」(30=warn,60=warnStrong,120=critical)。",
+  "ruleset": "public/packs/rally/ruleset.json",
+  "scenarios": [
+    {
+      "id": "stop_ss_escalation", "kind": "special", "lastSampleT": 200, "events": [],
+      "speedSeriesKph": [ { "fromSec": 0, "toSec": 10, "spd": 60 }, { "fromSec": 10, "toSec": 200, "spd": 0 } ],
+      "checks": [
+        { "atSec": 40, "type": "stop", "level": "warn" },
+        { "atSec": 70, "type": "stop", "level": "warnStrong" },
+        { "atSec": 130, "type": "stop", "level": "critical" }
+      ]
+    },
+    {
+      "id": "stop_ss_ok_downgrade", "kind": "special", "lastSampleT": 200,
+      "events": [ { "t": 100, "kind": "ok" } ],
+      "speedSeriesKph": [ { "fromSec": 0, "toSec": 10, "spd": 60 }, { "fromSec": 10, "toSec": 200, "spd": 0 } ],
+      "checks": [
+        { "atSec": 70, "type": "stop", "level": "warnStrong" },
+        { "atSec": 105, "type": "ok", "level": "info" },
+        { "atSec": 130, "type": "ok", "level": "info" },
+        { "atSec": 130, "type": "stop", "absent": true }
+      ]
+    },
+    {
+      "id": "speeding_outside", "kind": "outside", "lastSampleT": 30, "events": [],
+      "speedSeriesKph": [ { "fromSec": 0, "toSec": 5, "spd": 55 }, { "fromSec": 5, "toSec": 30, "spd": 82 } ],
+      "checks": [
+        { "atSec": 15, "type": "speeding", "level": "warn", "evidence": { "thresholdKph": 60, "maxKph": 82, "overSec": 10 } },
+        { "atSec": 8, "type": "speeding", "absent": true }
+      ]
+    },
+    {
+      "id": "speeding_boundary_59", "kind": "outside", "lastSampleT": 40, "events": [],
+      "speedSeriesKph": [ { "fromSec": 0, "toSec": 40, "spd": 59 } ],
+      "checks": [ { "atSec": 30, "none": true } ]
+    },
+    {
+      "id": "speeding_boundary_60", "kind": "outside", "lastSampleT": 40, "events": [],
+      "speedSeriesKph": [ { "fromSec": 0, "toSec": 40, "spd": 60 } ],
+      "checks": [
+        { "atSec": 9, "type": "speeding", "absent": true },
+        { "atSec": 10, "type": "speeding", "level": "warn", "evidence": { "thresholdKph": 60, "maxKph": 60, "overSec": 10 } }
+      ]
+    },
+    {
+      "id": "stop_outside_warn", "kind": "outside", "lastSampleT": 200, "events": [],
+      "speedSeriesKph": [ { "fromSec": 0, "toSec": 10, "spd": 40 }, { "fromSec": 10, "toSec": 200, "spd": 0 } ],
+      "checks": [
+        { "atSec": 189, "type": "stop", "level": "info" },
+        { "atSec": 190, "type": "stop", "level": "warn" }
+      ]
+    },
+    {
+      "id": "speeding_ss_excluded", "kind": "special", "lastSampleT": 60, "events": [],
+      "speedSeriesKph": [ { "fromSec": 0, "toSec": 60, "spd": 140 } ],
+      "checks": [ { "atSec": 30, "none": true } ]
+    },
+    {
+      "id": "outside_stop_info", "kind": "outside", "lastSampleT": 120, "events": [],
+      "speedSeriesKph": [ { "fromSec": 0, "toSec": 10, "spd": 40 }, { "fromSec": 10, "toSec": 120, "spd": 0 } ],
+      "checks": [ { "atSec": 40, "type": "stop", "level": "info" } ]
+    },
+    {
+      "id": "comm_lost", "kind": "outside", "lastSampleT": 0, "events": [],
+      "speedSeriesKph": [ { "fromSec": 0, "toSec": 200, "spd": 40 } ],
+      "checks": [
+        { "atSec": 30, "type": "commLost", "absent": true },
+        { "atSec": 60, "type": "commLost", "level": "info" },
+        { "atSec": 180, "type": "commLost", "level": "warn" }
+      ]
+    },
+    {
+      "id": "sos_immediate", "kind": "special", "lastSampleT": 200,
+      "events": [ { "t": 60, "kind": "sos" } ],
+      "speedSeriesKph": [ { "fromSec": 0, "toSec": 200, "spd": 30 } ],
+      "checks": [
+        { "atSec": 59, "type": "sos", "absent": true },
+        { "atSec": 60, "type": "sos", "level": "criticalBlink" }
+      ]
+    }
+  ]
+}

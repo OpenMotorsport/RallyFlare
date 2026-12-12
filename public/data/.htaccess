@@ -1,0 +1,2 @@
+# SQLiteデータファイルへの直接アクセスを拒否(Apache 2.4 / さくらのレンタルサーバ)
+Require all denied

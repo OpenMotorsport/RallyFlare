@@ -1,0 +1,95 @@
+/* common.css — 共通トークン(dataviz スキルの参照パレットに準拠)と共通部品 */
+
+:root {
+  /* 面とインク */
+  --surface-1: #fcfcfb;
+  --page: #f9f9f7;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --hairline: #e1e0d9;
+  --border: rgba(11, 11, 11, 0.10);
+
+  /* ステータス(固定・シリーズ色と混用しない) */
+  --st-good: #0ca30c;      /* 走行 / OK */
+  --st-warn: #fab219;      /* 停止(黄) — 明面ではアイコン+ラベル併用が必須 */
+  --st-serious: #ec835a;   /* 速度超過(橙) */
+  --st-critical: #d03b3b;  /* SOS / 重大(赤) */
+  --st-lost: #898781;      /* 未受信(灰) */
+
+  /* コース描画(シリーズ色) */
+  --course-liaison: #2a78d6; /* リエゾン: 青 */
+  --course-ss: #eb6834;      /* SS: オレンジ */
+
+  --radius: 8px;
+  --font: system-ui, -apple-system, "Segoe UI", "Yu Gothic UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font);
+  color: var(--ink);
+  background: var(--page);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+h1, h2, h3 { margin: 0; font-weight: 600; }
+
+/* ---- ステータスバッジ(色+記号+ラベルの3点セット。色単独に意味を持たせない) ---- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px 1px 6px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.badge .dot {
+  width: 10px; height: 10px;
+  border-radius: 50%;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 8px;
+  line-height: 1;
+  color: #fff;
+}
+.badge.st-running .dot { background: var(--st-good); }
+.badge.st-stopped .dot { background: var(--st-warn); border-radius: 2px; } /* 形状: 四角 */
+.badge.st-stopped-ok .dot { background: var(--st-good); border-radius: 2px; }
+.badge.st-speeding .dot { background: var(--st-serious); transform: rotate(45deg); border-radius: 2px; } /* 形状: 菱形 */
+.badge.st-sos .dot { background: var(--st-critical); animation: pulse 1s infinite; }
+.badge.st-sos { border-color: var(--st-critical); color: var(--st-critical); }
+.badge.st-lost .dot { background: transparent; border: 2px dashed var(--st-lost); } /* 形状: 破線輪郭 */
+.badge.st-lost { color: var(--ink-2); }
+
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(208, 59, 59, 0.55); }
+  50% { box-shadow: 0 0 0 6px rgba(208, 59, 59, 0); }
+}
+
+/* ---- ボタン ---- */
+.btn {
+  font-family: inherit;
+  font-size: 13px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--ink);
+  cursor: pointer;
+}
+.btn:hover { background: #f1f0ec; }
+.btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+/* ---- 汎用 ---- */
+.muted { color: var(--muted); }
+.mono { font-variant-numeric: tabular-nums; }

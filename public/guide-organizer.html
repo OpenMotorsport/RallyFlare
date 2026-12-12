@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1c5cab">
+<title>主催者向けの使い方 — RallyFlare</title>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="stylesheet" href="css/base.css?v=27">
+<style>
+  /* guide-organizer.html — 主催者・管制スタッフ向けの使い方説明(静的ページ。JS なし)。
+   * 図はすべてインライン SVG。地図の模式図は実画面と同じ表現にとどめる:
+   * 走行ルートの線を描かない・SSエリアは全部同じ見た目の粗い面・ピンは全車同じ(選択中だけリング)・
+   * 地図に吹き出しを描かない・状態は一覧とアラート欄の側に描く。 */
+  body { max-width: 880px; margin: 0 auto; padding: 28px 20px 72px; font-size: 15px; line-height: 1.75; }
+  h1 { font-size: 26px; line-height: 1.35; }
+  h2 {
+    font-size: 21px; margin: 48px 0 12px; padding-top: 10px;
+    border-top: 3px solid var(--ink);
+  }
+  h3 { font-size: 17px; margin: 28px 0 8px; }
+  p, li { color: var(--ink); }
+  p { margin: 8px 0; }
+  ul, ol { padding-left: 1.4em; margin: 8px 0; }
+  li { margin: 3px 0; }
+  code {
+    background: #f1f0ec; padding: 1px 6px; border-radius: 4px;
+    font-size: 0.92em; word-break: break-all;
+  }
+  .back { font-size: 13px; margin: 0 0 10px; }
+  .lead { color: var(--ink-2); font-size: 16px; }
+
+  /* 目次 */
+  nav.toc {
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px;
+    padding: 14px 20px; margin: 20px 0;
+  }
+  nav.toc b { font-size: 14px; }
+  nav.toc ol { margin: 6px 0 0; }
+  nav.toc ol ol { margin: 2px 0 4px; font-size: 14px; }
+
+  /* 図 */
+  figure.fig {
+    margin: 18px 0; padding: 14px; background: var(--surface-1);
+    border: 1px solid var(--border); border-radius: 12px;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  figure.fig figcaption { font-size: 13px; color: var(--ink-2); margin-top: 8px; }
+  .fig .scroll { overflow-x: auto; }
+  .fig svg { display: block; width: 100%; height: auto; }
+  .fig .scroll svg { min-width: 560px; }
+  .fig svg text { font-family: var(--font); fill: var(--ink); }
+  .fig svg .t-sub { fill: var(--ink-2); }
+  .fig svg .t-mut { fill: var(--muted); }
+  .fig svg .t-w { fill: #fff; }
+  .fig svg .t-b { font-weight: 700; }
+
+  /* 枠もの */
+  .callout {
+    border-left: 4px solid var(--accent); background: var(--surface-1);
+    padding: 10px 16px; margin: 14px 0; border-radius: 0 8px 8px 0;
+  }
+  .warnbox {
+    background: #fdf3d7; color: #4d3800; border-radius: 8px;
+    padding: 10px 16px; margin: 14px 0;
+  }
+  .dangerbox {
+    background: #fbeeee; border: 1px solid var(--st-critical); color: #5c1414;
+    border-radius: 8px; padding: 10px 16px; margin: 14px 0;
+  }
+  .warnbox b, .dangerbox b { color: inherit; }
+
+  /* 表 */
+  .tbl-wrap { overflow-x: auto; margin: 12px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; background: var(--surface-1); }
+  th, td { border: 1px solid var(--hairline); padding: 6px 10px; text-align: left; vertical-align: top; }
+  th { background: #f1f0ec; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+  td.nw { white-space: nowrap; }
+
+  /* 画面上の文言(ボタン名など) */
+  .ui {
+    display: inline-block; padding: 0 7px; border: 1px solid var(--border); border-radius: 5px;
+    background: #fff; font-size: 0.9em; font-weight: 600; line-height: 1.6; white-space: nowrap;
+  }
+
+  /* アラート欄の見本(実画面の .alert と同じ作り: 左の色帯+記号+名称) */
+  .alert-sample {
+    display: flex; gap: 8px; align-items: center;
+    border: 1px solid var(--border); border-left: 4px solid var(--muted); border-radius: 6px;
+    padding: 3px 8px; background: var(--page); font-weight: 700; font-size: 13px; white-space: nowrap;
+  }
+  .alert-sample.lv-sos { border-left-color: var(--st-critical); background: #fdf1f1; }
+  .alert-sample.lv-critical { border-left-color: var(--st-critical); }
+  .alert-sample.lv-warn { border-left-color: var(--st-warn); }
+  .alert-sample.lv-caution { border-left-color: var(--st-serious); }
+  .alert-sample.lv-info { border-left-color: var(--muted); }
+  .alert-sample.lv-ok { border-left-color: var(--st-good); }
+
+  /* 手順の番号付きリスト */
+  ol.steps { counter-reset: st; list-style: none; padding-left: 0; }
+  ol.steps > li { counter-increment: st; position: relative; padding-left: 38px; margin: 10px 0; }
+  ol.steps > li::before {
+    content: counter(st); position: absolute; left: 0; top: 1px;
+    width: 26px; height: 26px; border-radius: 50%; background: #1c5cab; color: #fff;
+    font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center;
+  }
+
+  .legend-list { list-style: none; padding-left: 0; }
+  .legend-list li { display: flex; gap: 10px; align-items: baseline; margin: 6px 0; }
+  .legend-list .num {
+    flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff;
+    font-weight: 700; font-size: 13px; display: inline-flex; align-items: center; justify-content: center;
+  }
+
+  footer { margin-top: 56px; font-size: 13px; color: var(--muted); border-top: 1px solid var(--hairline); padding-top: 12px; }
+
+  @media (max-width: 600px) {
+    body { padding: 18px 14px 56px; font-size: 15px; }
+    h1 { font-size: 22px; }
+    h2 { font-size: 19px; }
+    figure.fig { padding: 10px; margin-left: -4px; margin-right: -4px; }
+  }
+  @media print {
+    body { max-width: none; padding: 0; background: #fff; font-size: 11pt; }
+    nav.toc, figure.fig, .callout, .warnbox, .dangerbox, table { background: #fff; }
+    .fig .scroll { overflow: visible; }
+    .fig .scroll svg { min-width: 0; }
+    h2 { break-after: avoid; page-break-after: avoid; }
+    h3 { break-after: avoid; page-break-after: avoid; }
+    a { color: inherit; text-decoration: none; }
+    .back { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<p class="back"><a href="index.html">← RallyFlare トップへ</a></p>
+<h1>主催者向けの使い方</h1>
+<p class="lead">RallyFlare を初めて使う主催者と、当日に管制を見るスタッフのための説明です。
+  事前準備から当日の見方、競技後の片付けまでを順に説明します。
+  競技者(ドライバー・コドライバー)に渡す説明は <a href="guide-driver.html">競技者向けの使い方</a> にあります。</p>
+
+<nav class="toc" aria-label="目次">
+  <b>目次</b>
+  <ol>
+    <li><a href="#overview">全体像</a>
+      <ol>
+        <li><a href="#roles">登場する人と、できること</a></li>
+        <li><a href="#flow">位置が届くまでの流れ</a></li>
+      </ol>
+    </li>
+    <li><a href="#prepare">事前準備</a>
+      <ol>
+        <li><a href="#invite">招待メールとパスキーの登録</a></li>
+        <li><a href="#create">イベントを作る</a></li>
+        <li><a href="#course">コースを登録する(SSエリアと地点)</a></li>
+        <li><a href="#entries">エントリーを登録して参加URLを配る</a></li>
+      </ol>
+    </li>
+    <li><a href="#raceday">当日: 管制コンソール</a>
+      <ol>
+        <li><a href="#staff">管制スタッフに渡すもの</a></li>
+        <li><a href="#layout">画面の区画</a></li>
+        <li><a href="#status">車両の状態</a></li>
+        <li><a href="#alerts">アラートの種類</a></li>
+        <li><a href="#timeline">停止・通信途絶の段階</a></li>
+        <li><a href="#chart">速度超過と速度グラフ</a></li>
+        <li><a href="#smooth">なめらか表示</a></li>
+      </ol>
+    </li>
+    <li><a href="#after">競技後</a>
+      <ol>
+        <li><a href="#replay">リプレイ</a></li>
+        <li><a href="#speeding-list">速度超過一覧と CSV</a></li>
+        <li><a href="#delete">イベントの削除</a></li>
+      </ol>
+    </li>
+    <li><a href="#trouble">注意点とよくあるトラブル</a></li>
+  </ol>
+</nav>
+
+<!-- ===================================================================== -->
+<h2 id="overview">1. 全体像</h2>
+
+<h3 id="roles">登場する人と、できること</h3>
+<div class="tbl-wrap">
+<table>
+  <thead><tr><th>誰が</th><th>何で入るか</th><th>できること</th></tr></thead>
+  <tbody>
+    <tr><td class="nw"><b>主催者</b></td><td>メールアドレス+パスキー(管理者からの招待が必要)</td>
+      <td>イベントの作成・一覧・削除、コース登録、エントリー登録と参加URLの発行、管制コンソール</td></tr>
+    <tr><td class="nw"><b>管制スタッフ</b></td><td>イベントコード+主催者キー入りの URL(ログイン不要)</td>
+      <td>管制コンソールを見ること(リプレイ・速度超過一覧を含む)。コース登録・エントリーはできません</td></tr>
+    <tr><td class="nw"><b>競技者</b></td><td>車ごとの参加URL / QR コード(アプリのインストール不要)</td>
+      <td>スマホから位置・SOS・OK を送ること</td></tr>
+    <tr><td class="nw">管理者</td><td>メールアドレス+パスキー</td>
+      <td>主催者の招待・停止。主催者と同じことに加え、全イベントを見られます</td></tr>
+  </tbody>
+</table>
+</div>
+<p>主催者アカウントにパスワードはありません。ログインはスマホや PC の指紋・顔・画面ロック(パスキー)で行います。</p>
+
+<h3 id="flow">位置が届くまでの流れ</h3>
+<figure class="fig">
+  <div class="scroll">
+  <svg viewBox="0 0 720 330" role="img" aria-labelledby="fl-title">
+    <title id="fl-title">全体の流れ: 競技者のスマホが位置をサーバーへ送り、管制コンソールが1秒ごとに取りに行く。主催者は事前にコースとエントリーを登録する</title>
+    <defs>
+      <marker id="fl-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M0 0 L10 5 L0 10 z" style="fill:#52514e"/>
+      </marker>
+    </defs>
+    <!-- 競技者のスマホ -->
+    <g>
+      <rect x="20" y="40" width="44" height="76" rx="8" style="fill:#fff;stroke:#0b0b0b;stroke-width:2"/>
+      <rect x="27" y="50" width="30" height="50" rx="2" style="fill:#e8f1fc"/>
+      <rect x="74" y="48" width="44" height="76" rx="8" style="fill:#fff;stroke:#0b0b0b;stroke-width:2"/>
+      <rect x="81" y="58" width="30" height="50" rx="2" style="fill:#e8f1fc"/>
+      <rect x="128" y="56" width="44" height="76" rx="8" style="fill:#fff;stroke:#0b0b0b;stroke-width:2"/>
+      <rect x="135" y="66" width="30" height="50" rx="2" style="fill:#e8f1fc"/>
+      <text x="96" y="160" text-anchor="middle" class="t-b" font-size="15">競技者のスマホ</text>
+      <text x="96" y="180" text-anchor="middle" class="t-sub" font-size="13">参加URLを開いて</text>
+      <text x="96" y="196" text-anchor="middle" class="t-sub" font-size="13">画面点灯+給電</text>
+    </g>
+    <!-- サーバー -->
+    <g>
+      <rect x="290" y="50" width="140" height="96" rx="10" style="fill:#fff;stroke:#0b0b0b;stroke-width:2"/>
+      <line x1="300" y1="78" x2="420" y2="78" style="stroke:#e1e0d9;stroke-width:2"/>
+      <line x1="300" y1="104" x2="420" y2="104" style="stroke:#e1e0d9;stroke-width:2"/>
+      <circle cx="406" cy="66" r="4" style="fill:#0ca30c"/>
+      <text x="360" y="96" text-anchor="middle" class="t-b" font-size="15">サーバー</text>
+      <text x="360" y="128" text-anchor="middle" class="t-sub" font-size="13">受け取って保存するだけ</text>
+      <text x="360" y="170" text-anchor="middle" class="t-sub" font-size="13">検知・通知はしません</text>
+    </g>
+    <!-- 管制 PC -->
+    <g>
+      <rect x="560" y="44" width="130" height="86" rx="6" style="fill:#fff;stroke:#0b0b0b;stroke-width:2"/>
+      <rect x="570" y="54" width="70" height="66" style="fill:#e8e6df"/>
+      <rect x="644" y="54" width="36" height="66" style="fill:#f1f0ec"/>
+      <rect x="600" y="130" width="50" height="8" style="fill:#0b0b0b"/>
+      <text x="625" y="162" text-anchor="middle" class="t-b" font-size="15">管制コンソール</text>
+      <text x="625" y="182" text-anchor="middle" class="t-sub" font-size="13">PC のブラウザ</text>
+      <text x="625" y="198" text-anchor="middle" class="t-sub" font-size="13">検知はここで行う</text>
+    </g>
+    <!-- 矢印: スマホ → サーバー -->
+    <line x1="182" y1="82" x2="282" y2="82" style="stroke:#52514e;stroke-width:2.5" marker-end="url(#fl-arr)"/>
+    <text x="232" y="38" text-anchor="middle" class="t-b" font-size="13">位置を送る</text>
+    <text x="232" y="56" text-anchor="middle" class="t-sub" font-size="12">SSエリア内 約1.5秒ごと</text>
+    <text x="232" y="72" text-anchor="middle" class="t-sub" font-size="12">エリア外 10秒ごと</text>
+    <text x="232" y="106" text-anchor="middle" class="t-sub" font-size="12">SOS・OK はすぐ</text>
+    <!-- 矢印: 管制 → サーバー(取得) -->
+    <line x1="552" y1="88" x2="438" y2="88" style="stroke:#52514e;stroke-width:2.5" marker-start="url(#fl-arr)"/>
+    <text x="495" y="70" text-anchor="middle" class="t-b" font-size="13">1秒ごとに</text>
+    <text x="495" y="112" text-anchor="middle" class="t-sub" font-size="12">取りに行く</text>
+    <!-- 主催者の事前登録 -->
+    <rect x="250" y="236" width="220" height="70" rx="10" style="fill:#fdf3d7;stroke:#e0c368;stroke-width:1.5"/>
+    <text x="360" y="262" text-anchor="middle" class="t-b" font-size="14">主催者(事前にログインして)</text>
+    <text x="360" y="284" text-anchor="middle" class="t-sub" font-size="13">コース・エントリーを登録</text>
+    <line x1="360" y1="232" x2="360" y2="186" style="stroke:#52514e;stroke-width:2.5;stroke-dasharray:6 4" marker-end="url(#fl-arr)"/>
+  </svg>
+  </div>
+  <figcaption>サーバーは受け取った位置を保存して渡すだけです。停止や SOS の検知は、管制コンソールを開いている PC のブラウザの中で行います。</figcaption>
+</figure>
+<ul>
+  <li>競技者のスマホは、<b>SSエリア内では約1.5秒ごと</b>に位置を送り、<b>SSエリア外とコース未登録のときは10秒ごと</b>にまとめて送ります。SOS と OK はその場ですぐ送ります。</li>
+  <li>圏外の間はスマホに記録を貯め、電波が戻るとまとめて送ります。</li>
+  <li>管制コンソールは<b>1秒ごと</b>にサーバーへ新しい記録を取りに行きます。何台の PC で同時に開いても構いません。</li>
+</ul>
+
+<!-- ===================================================================== -->
+<h2 id="prepare">2. 事前準備</h2>
+
+<figure class="fig">
+  <div class="scroll">
+  <svg viewBox="0 0 720 150" role="img" aria-labelledby="pr-title">
+    <title id="pr-title">事前準備の5つの手順: 1 招待メールを受け取る、2 パスキーを登録、3 イベントを作成、4 コースを登録、5 エントリーを登録して参加URLを配る</title>
+    <defs>
+      <marker id="pr-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" style="fill:#898781"/>
+      </marker>
+    </defs>
+    <g font-size="13">
+      <rect x="6" y="20" width="124" height="100" rx="10" style="fill:#fff;stroke:#1c5cab;stroke-width:2"/>
+      <circle cx="30" cy="42" r="14" style="fill:#1c5cab"/><text x="30" y="47" text-anchor="middle" class="t-w t-b" font-size="14">1</text>
+      <text x="68" y="76" text-anchor="middle" class="t-b" font-size="14">招待メール</text>
+      <text x="68" y="96" text-anchor="middle" class="t-sub">管理者から届く</text>
+
+      <rect x="150" y="20" width="124" height="100" rx="10" style="fill:#fff;stroke:#1c5cab;stroke-width:2"/>
+      <circle cx="174" cy="42" r="14" style="fill:#1c5cab"/><text x="174" y="47" text-anchor="middle" class="t-w t-b" font-size="14">2</text>
+      <text x="212" y="76" text-anchor="middle" class="t-b" font-size="14">パスキー登録</text>
+      <text x="212" y="96" text-anchor="middle" class="t-sub">指紋・顔・画面ロック</text>
+
+      <rect x="294" y="20" width="124" height="100" rx="10" style="fill:#fff;stroke:#1c5cab;stroke-width:2"/>
+      <circle cx="318" cy="42" r="14" style="fill:#1c5cab"/><text x="318" y="47" text-anchor="middle" class="t-w t-b" font-size="14">3</text>
+      <text x="356" y="76" text-anchor="middle" class="t-b" font-size="14">イベント作成</text>
+      <text x="356" y="96" text-anchor="middle" class="t-sub">コードとキーが出る</text>
+
+      <rect x="438" y="20" width="124" height="100" rx="10" style="fill:#fff;stroke:#1c5cab;stroke-width:2"/>
+      <circle cx="462" cy="42" r="14" style="fill:#1c5cab"/><text x="462" y="47" text-anchor="middle" class="t-w t-b" font-size="14">4</text>
+      <text x="500" y="76" text-anchor="middle" class="t-b" font-size="14">コース登録</text>
+      <text x="500" y="96" text-anchor="middle" class="t-sub">SSを粗く囲む</text>
+
+      <rect x="582" y="20" width="132" height="100" rx="10" style="fill:#fff;stroke:#1c5cab;stroke-width:2"/>
+      <circle cx="606" cy="42" r="14" style="fill:#1c5cab"/><text x="606" y="47" text-anchor="middle" class="t-w t-b" font-size="14">5</text>
+      <text x="648" y="76" text-anchor="middle" class="t-b" font-size="14">エントリー</text>
+      <text x="648" y="96" text-anchor="middle" class="t-sub">参加URL・QRを配る</text>
+
+      <line x1="132" y1="70" x2="146" y2="70" style="stroke:#898781;stroke-width:2" marker-end="url(#pr-arr)"/>
+      <line x1="276" y1="70" x2="290" y2="70" style="stroke:#898781;stroke-width:2" marker-end="url(#pr-arr)"/>
+      <line x1="420" y1="70" x2="434" y2="70" style="stroke:#898781;stroke-width:2" marker-end="url(#pr-arr)"/>
+      <line x1="564" y1="70" x2="578" y2="70" style="stroke:#898781;stroke-width:2" marker-end="url(#pr-arr)"/>
+      <text x="140" y="142" class="t-mut" font-size="12">1〜2 は最初の1回だけ</text>
+      <text x="438" y="142" class="t-mut" font-size="12">4 と 5 はどちらが先でも構いません</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>事前準備の流れ。手順 1〜2 はアカウントを作るときに1回だけ行います。</figcaption>
+</figure>
+
+<h3 id="invite">2-1. 招待メールとパスキーの登録</h3>
+<ol class="steps">
+  <li>管理者に、主催者として使うメールアドレスを伝えて招待してもらいます。件名「【RallyFlare】主催者アカウントの登録」のメールが届きます。</li>
+  <li>メールのリンク(<code>account.html?invite=…</code>)を、<b>これからログインに使う端末</b>で開きます。メールアドレスと役割を確かめ、必要なら「この端末の名前」を入れて <span class="ui">パスキーを登録する</span> を押します。端末の指紋・顔・画面ロックで確認すると登録が終わり、そのままログインした状態になります。</li>
+  <li>2回目からは、トップページ(<a href="index.html">index.html</a>)の <span class="ui">パスキーでログイン</span> を押すだけです。</li>
+</ol>
+<ul>
+  <li>招待リンクは<b>24時間有効・1回限り</b>です。期限が切れたら、管理者に招待し直してもらってください。</li>
+  <li>メールが届かないときは、管理者の管理画面に招待リンクが表示されるので、それを直接受け取って開いてください。</li>
+  <li>別の端末(事務所の PC など)からもログインしたいときは、ログインした状態でその端末から「パスキーの管理」(<a href="account.html">account.html</a>)を開き、<span class="ui">パスキーを追加する</span> を押します。予備の端末を1台登録しておくと、端末をなくしたときに困りません。</li>
+</ul>
+
+<h3 id="create">2-2. イベントを作る</h3>
+<ol class="steps">
+  <li>トップページでログインし、「イベントを作成」にイベント名を入れて <span class="ui">作成する</span> を押します。</li>
+  <li>下の「自分のイベント」一覧に新しいイベントが「✅ 作成しました」の印つきで出ます。各行に <span class="ui">管制コンソール</span> <span class="ui">コース登録</span> <span class="ui">エントリー</span> <span class="ui">削除</span> のボタンがあります。</li>
+</ol>
+<p>イベントには<b>イベントコード</b>(英数字。例 <code>ABC234</code>)と<b>主催者キー</b>(秘密の文字列)が付きます。
+  一覧の <span class="ui">管制コンソール</span> のリンクには、この主催者キーが入っています。</p>
+<div class="warnbox">⚠ <b>主催者キー入りの URL を知っている人は、誰でも管制コンソールを開けます</b>(全車の位置が見えます)。管制スタッフ以外には渡さないでください。画面から主催者キーを作り直す機能はありません。</div>
+
+<h3 id="course">2-3. コースを登録する(SSエリアと地点)</h3>
+<p>イベント一覧の <span class="ui">コース登録</span> から開きます。<b>パスキーでログインした、そのイベントの作成者(と管理者)だけ</b>が開けて保存できます。主催者キーの URL では開けません。</p>
+<p>コースは道路の形でなく、<b>SSを大まかに囲んだ多角形(SSエリア)</b>で登録します。走行ルートの線や下見走行の軌跡は登録しません。</p>
+
+<figure class="fig">
+  <div class="scroll">
+  <svg viewBox="0 0 720 360" role="img" aria-labelledby="cs-title">
+    <title id="cs-title">コース登録画面の模式図: 地図上でSSを数点の頂点で粗く囲む。S、F、SPの地点は印だけで線では結ばない</title>
+    <!-- 地図の地(道路は描かない) -->
+    <rect x="0" y="0" width="720" height="360" rx="8" style="fill:#e8e6df"/>
+    <rect x="12" y="12" width="420" height="30" rx="6" style="fill:#fff;stroke:rgba(11,11,11,.2)"/>
+    <text x="24" y="33" font-size="13" class="t-sub">① SSを大まかに囲む → ② S / F / SP を置く(任意)→ ③ 保存</text>
+    <!-- SSエリア(選択中・編集中) -->
+    <polygon points="150,110 300,80 430,120 470,220 380,300 210,290 120,210" style="fill:rgba(235,104,52,.12);stroke:#b34a1a;stroke-width:2.5"/>
+    <g style="fill:#fff;stroke:#b34a1a;stroke-width:2.5">
+      <circle cx="150" cy="110" r="7"/><circle cx="300" cy="80" r="7"/><circle cx="430" cy="120" r="7"/>
+      <circle cx="470" cy="220" r="7"/><circle cx="380" cy="300" r="7"/><circle cx="210" cy="290" r="7"/>
+      <circle cx="120" cy="210" r="7"/>
+    </g>
+    <text x="250" y="190" font-size="15" class="t-b" style="fill:#b34a1a">SS1 エリア</text>
+    <text x="250" y="210" font-size="13" class="t-sub">頂点 7 点で十分</text>
+    <!-- 地点(線で結ばない) -->
+    <g font-size="12" class="t-b">
+      <rect x="160" y="146" width="24" height="24" rx="4" style="fill:#b34a1a;stroke:#fff;stroke-width:2"/>
+      <text x="172" y="163" text-anchor="middle" class="t-w">S</text>
+      <rect x="400" y="242" width="24" height="24" rx="4" style="fill:#b34a1a;stroke:#fff;stroke-width:2"/>
+      <text x="412" y="259" text-anchor="middle" class="t-w">F</text>
+      <rect x="590" y="300" width="28" height="24" rx="4" style="fill:#5a4fc4;stroke:#fff;stroke-width:2"/>
+      <text x="604" y="317" text-anchor="middle" class="t-w">SP</text>
+    </g>
+    <!-- 説明(地図の外側の帯として) -->
+    <rect x="520" y="60" width="188" height="180" rx="8" style="fill:#fff;stroke:rgba(11,11,11,.15)"/>
+    <g font-size="13">
+      <circle cx="538" cy="84" r="6" style="fill:#fff;stroke:#b34a1a;stroke-width:2.5"/>
+      <text x="552" y="89">頂点</text>
+      <text x="536" y="112" class="t-sub">地図クリックで追加</text>
+      <text x="536" y="130" class="t-sub">ドラッグで移動</text>
+      <text x="536" y="148" class="t-sub">クリックで削除</text>
+      <rect x="531" y="166" width="16" height="16" rx="3" style="fill:#b34a1a"/>
+      <text x="556" y="179">地点(S / F / SP)</text>
+      <text x="536" y="204" class="t-sub">目印だけ。線で</text>
+      <text x="536" y="222" class="t-sub">結びません</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>コース登録画面のイメージ。SSエリアは道路をなぞらず、数点〜十数点で粗く囲めば十分です。地点どうしは線で結ばれません。</figcaption>
+</figure>
+
+<ol class="steps">
+  <li><b>SSを囲む</b>: 地図をクリックすると、選択中のSSエリアに頂点が増えます。頂点はドラッグで移動、クリックで削除できます。SS名(例 <code>SS1</code>)は右側の一覧に入力します。SSが複数あるときは <span class="ui">+ SSエリアを追加</span> で増やします。<span class="ui">↶ 最後の頂点を取り消し</span> <span class="ui">頂点をすべて消す</span> もあります。</li>
+  <li><b>地点を置く(任意)</b>: 「地図クリックで置く:」の <span class="ui">S</span> <span class="ui">F</span> <span class="ui">SP</span> <span class="ui">その他の地点</span> を押してから地図をクリックします。1つ置くと頂点の追加に戻ります。ラベル(3文字以内)と名前は一覧で直せます。</li>
+  <li><b>保存</b>: <span class="ui">検証して保存</span> を押します。「保存しました」と出れば完了です。</li>
+</ol>
+<ul>
+  <li>エリアは<b>粗いままで構いません</b>。頂点が40点を超えると注意が出て、199点を超えると保存できません。辺が交差している・面積が小さすぎる(0.01km²未満)エリアも保存できません。</li>
+  <li>速度の基準は入力しません。全体で一つの固定値「<b>SSエリア外で 60km/h 以上が10秒続くと速度超過</b>」です。区間ごとの制限速度はありません。</li>
+  <li>コースを登録しないと、SSエリアの内外を判定できないため、<b>SS内停止の段階的な通知と、速度超過の検知が働きません</b>(停止と通信途絶は検知します)。</li>
+  <li>コースは、競技者や管制が画面を開いたときに読み込まれます。<b>当日より前に登録</b>し、登録や修正の前から開いていた画面は開き直してください。</li>
+</ul>
+<div class="callout"><b>粗いエリアの代償</b>: エリアが粗いぶん、SS手前の一般道などがエリアに入ると、そこもSS内として扱われます(速度超過の監視対象外・停止はSS内停止として通知)。</div>
+
+<h3 id="entries">2-4. エントリーを登録して参加URLを配る</h3>
+<p>イベント一覧の <span class="ui">エントリー</span> から開きます(ログインした作成者と管理者だけ)。</p>
+<ol class="steps">
+  <li>「ゼッケンを登録」の欄にゼッケンを入力します。<code>,</code> <code>、</code> 空白 改行で区切り、<code>1-60</code> のような範囲も書けます。入力中に台数と内訳が出るので、確かめて <span class="ui">登録する</span> を押します。</li>
+  <li>「登録済み」の一覧に、車ごとの<b>参加URL</b>が出ます。<span class="ui">コピー</span> で URL をコピーしてメッセージで送るか、<span class="ui">印刷用シート</span> → <span class="ui">印刷する</span> で、ゼッケン・イベント名・QRコードの入った1台1枠のシートを印刷して配ります。</li>
+  <li>競技者には、参加URL(QR)と一緒に <a href="guide-driver.html">競技者向けの使い方</a> を案内してください。</li>
+</ol>
+<div class="tbl-wrap">
+<table>
+  <thead><tr><th>入力の例</th><th>登録される車</th></tr></thead>
+  <tbody>
+    <tr><td><code>1-60</code></td><td>1, 2, …, 60 の60台</td></tr>
+    <tr><td><code>01-09</code></td><td>01, 02, …, 09(2桁でゼロ埋め)</td></tr>
+    <tr><td><code>0, 00, S1, 8A</code></td><td>0 と 00 は<b>別の車</b>。英字入りも可(英数字・<code>_</code>・<code>-</code> の12文字まで)</td></tr>
+  </tbody>
+</table>
+</div>
+<ul>
+  <li>1イベントに登録できるのは500台までです。登録済みのゼッケンをもう一度入れても、そのまま残ります(上書きされません)。</li>
+  <li><span class="ui">再発行</span>: その車の参加URLを作り直します。<b>古い URL(QR)は使えなくなります</b>。スマホをなくした・URL が漏れたときに使います。</li>
+  <li><span class="ui">削除</span>: その車からの送信を受け付けなくなります。受信済みの位置データは残ります。</li>
+  <li>「最終受信」の列で、その車から最後に位置が届いた時刻が分かります(30秒ごとに自動更新)。当日の朝、全車が「未受信」でなくなったかの確認に使えます。</li>
+</ul>
+
+<figure class="fig">
+  <div class="scroll">
+  <svg viewBox="0 0 720 230" role="img" aria-labelledby="qr-title">
+    <title id="qr-title">印刷用シートの1枠: 大きなゼッケン、イベント名、QRコード、URL。競技者はQRを読み取って参加ページを開く</title>
+    <rect x="30" y="14" width="200" height="200" rx="10" style="fill:#fff;stroke:#0b0b0b;stroke-width:2"/>
+    <text x="130" y="62" text-anchor="middle" class="t-b" font-size="40">12</text>
+    <text x="130" y="84" text-anchor="middle" font-size="12" class="t-sub">○○ラリー 2026</text>
+    <!-- QR の見本(模様だけ) -->
+    <g style="fill:#0b0b0b">
+      <rect x="92" y="96" width="76" height="76" style="fill:#fff;stroke:#0b0b0b;stroke-width:1"/>
+      <rect x="96" y="100" width="20" height="20"/><rect x="144" y="100" width="20" height="20"/><rect x="96" y="148" width="20" height="20"/>
+      <rect x="122" y="104" width="6" height="6"/><rect x="132" y="112" width="6" height="6"/><rect x="122" y="124" width="6" height="6"/>
+      <rect x="140" y="128" width="6" height="6"/><rect x="152" y="138" width="6" height="6"/><rect x="126" y="140" width="6" height="6"/>
+      <rect x="140" y="152" width="6" height="6"/><rect x="152" y="160" width="6" height="6"/><rect x="128" y="160" width="6" height="6"/>
+    </g>
+    <text x="130" y="190" text-anchor="middle" font-size="10" class="t-mut">https://rallyflare.example.org/driver.html?…</text>
+    <text x="130" y="204" text-anchor="middle" font-size="10" class="t-sub">スマホのカメラで読み取って開いてください</text>
+    <!-- 矢印とスマホ -->
+    <defs>
+      <marker id="qr-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+        <path d="M0 0 L10 5 L0 10 z" style="fill:#52514e"/>
+      </marker>
+    </defs>
+    <line x1="250" y1="114" x2="360" y2="114" style="stroke:#52514e;stroke-width:2.5" marker-end="url(#qr-arr)"/>
+    <text x="305" y="102" text-anchor="middle" font-size="13" class="t-sub">読み取る</text>
+    <rect x="380" y="40" width="96" height="160" rx="12" style="fill:#fff;stroke:#0b0b0b;stroke-width:2"/>
+    <rect x="390" y="56" width="76" height="126" rx="3" style="fill:#f9f9f7"/>
+    <text x="428" y="86" text-anchor="middle" font-size="11" class="t-sub">ゼッケン 12</text>
+    <rect x="396" y="140" width="64" height="26" rx="5" style="fill:#1c5cab"/>
+    <text x="428" y="157" text-anchor="middle" font-size="10" class="t-w t-b">同意して送信を開始</text>
+    <g font-size="13">
+      <text x="500" y="78" class="t-b">参加URL = 1台に1つ</text>
+      <text x="500" y="102" class="t-sub">イベントコード・ゼッケン・</text>
+      <text x="500" y="120" class="t-sub">参加トークンが入っている</text>
+      <text x="500" y="150" class="t-sub">手入力では参加できない</text>
+      <text x="500" y="174" class="t-sub">紙の扱いに注意</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>印刷用シートの1枠。競技者は QR を読み取って開き、<span class="ui">同意して送信を開始</span> を押すだけで参加できます。</figcaption>
+</figure>
+
+<!-- ===================================================================== -->
+<h2 id="raceday">3. 当日: 管制コンソール</h2>
+
+<h3 id="staff">管制スタッフに渡すもの</h3>
+<p>管制スタッフにアカウントは要りません。次のどちらかで管制コンソールを開いてもらいます。</p>
+<ul>
+  <li>イベント一覧の <span class="ui">管制コンソール</span> のリンク(主催者キー入りの URL)をそのまま渡す。</li>
+  <li>イベントコードと主催者キーを伝え、トップページの「既存のイベントを開く(管制スタッフ)」に入れて <span class="ui">管制コンソールを開く</span> を押してもらう。</li>
+</ul>
+<p>管制コンソールは PC の大きめの画面で使う想定です。同じイベントを何台で開いても構いません。<b>競技中は少なくとも1台を常に開いたままにしてください</b>(<a href="#trouble">5章</a>)。</p>
+
+<h3 id="layout">画面の区画</h3>
+<figure class="fig">
+  <div class="scroll">
+  <svg viewBox="0 0 720 440" role="img" aria-labelledby="ly-title">
+    <title id="ly-title">管制コンソールの区画図: 上にヘッダー(台数とSOSの帯)、左に地図(SSエリアと地点、全車同じ見た目のピン)、右に車両一覧、選択中の車両と速度グラフ、アラート欄</title>
+    <!-- 外枠 -->
+    <rect x="1" y="1" width="718" height="438" rx="8" style="fill:#fcfcfb;stroke:#0b0b0b;stroke-width:1.5"/>
+    <!-- ヘッダー -->
+    <rect x="1" y="1" width="718" height="44" rx="8" style="fill:#fcfcfb;stroke:#e1e0d9"/>
+    <text x="14" y="28" font-size="14" class="t-b">RallyFlare</text>
+    <text x="96" y="28" font-size="12" class="t-sub">ラリー管制</text>
+    <g font-size="12">
+      <rect x="190" y="11" width="62" height="24" rx="5" style="fill:#f9f9f7;stroke:#e1e0d9"/>
+      <circle cx="202" cy="23" r="4.5" style="fill:#0ca30c"/><text x="211" y="27">走行 9</text>
+      <rect x="258" y="11" width="62" height="24" rx="5" style="fill:#f9f9f7;stroke:#e1e0d9"/>
+      <rect x="266" y="18.5" width="9" height="9" rx="1.5" style="fill:#fab219"/><text x="280" y="27">停止 2</text>
+      <rect x="326" y="11" width="62" height="24" rx="5" style="fill:#fdf1f1;stroke:#d03b3b"/>
+      <circle cx="338" cy="23" r="4.5" style="fill:#d03b3b"/><text x="347" y="27">SOS 1</text>
+      <rect x="394" y="11" width="72" height="24" rx="5" style="fill:#f9f9f7;stroke:#e1e0d9"/>
+      <circle cx="406" cy="23" r="4" style="fill:none;stroke:#898781;stroke-width:1.6;stroke-dasharray:2 1.5"/><text x="415" y="27">未受信 1</text>
+      <rect x="476" y="11" width="118" height="24" rx="5" style="fill:#d03b3b"/>
+      <text x="535" y="27" text-anchor="middle" class="t-w t-b">! SOS対応中 #5</text>
+      <text x="706" y="27" text-anchor="end" class="t-sub">更新 1秒前</text>
+    </g>
+    <!-- 地図 -->
+    <rect x="1" y="45" width="430" height="394" style="fill:#e8e6df"/>
+    <!-- SSエリア(2つとも同じ見た目) -->
+    <polygon points="60,120 170,92 240,140 220,230 120,250 50,200" style="fill:rgba(235,104,52,.10);stroke:#b34a1a;stroke-width:2;stroke-dasharray:7 5;opacity:.85"/>
+    <text x="96" y="150" font-size="12" class="t-b" style="fill:#b34a1a">SS1 エリア</text>
+    <polygon points="270,250 380,232 410,320 330,372 262,334" style="fill:rgba(235,104,52,.10);stroke:#b34a1a;stroke-width:2;stroke-dasharray:7 5;opacity:.85"/>
+    <text x="300" y="278" font-size="12" class="t-b" style="fill:#b34a1a">SS2 エリア</text>
+    <!-- 地点 -->
+    <g font-size="10" class="t-b">
+      <rect x="62" y="162" width="18" height="18" rx="3" style="fill:#b34a1a;stroke:#fff;stroke-width:1.5"/><text x="71" y="175" text-anchor="middle" class="t-w">S</text>
+      <rect x="200" y="196" width="18" height="18" rx="3" style="fill:#b34a1a;stroke:#fff;stroke-width:1.5"/><text x="209" y="209" text-anchor="middle" class="t-w">F</text>
+      <rect x="310" y="120" width="22" height="18" rx="3" style="fill:#5a4fc4;stroke:#fff;stroke-width:1.5"/><text x="321" y="133" text-anchor="middle" class="t-w">SP</text>
+    </g>
+    <!-- 車両ピン(全車同じ。選択中だけリング) -->
+    <g font-size="11" class="t-b">
+      <circle cx="120" cy="196" r="12" style="fill:#52514e;stroke:#fff;stroke-width:2"/><text x="120" y="200" text-anchor="middle" class="t-w">3</text>
+      <circle cx="176" cy="130" r="12" style="fill:#52514e;stroke:#fff;stroke-width:2"/><text x="176" y="134" text-anchor="middle" class="t-w">7</text>
+      <circle cx="150" cy="226" r="12" style="fill:#52514e;stroke:#fff;stroke-width:2"/><text x="150" y="230" text-anchor="middle" class="t-w">8</text>
+      <circle cx="330" cy="300" r="20" style="fill:none;stroke:rgba(11,11,11,.6);stroke-width:3"/>
+      <circle cx="330" cy="300" r="16" style="fill:none;stroke:#fff;stroke-width:3"/>
+      <circle cx="330" cy="300" r="13" style="fill:#52514e;stroke:#fff;stroke-width:3"/><text x="330" y="304" text-anchor="middle" class="t-w">5</text>
+      <circle cx="268" cy="190" r="12" style="fill:#52514e;stroke:#fff;stroke-width:2"/><text x="268" y="194" text-anchor="middle" class="t-w">1</text>
+      <circle cx="380" cy="160" r="12" style="fill:#52514e;stroke:#fff;stroke-width:2"/><text x="380" y="164" text-anchor="middle" class="t-w">11</text>
+      <circle cx="90" cy="300" r="12" style="fill:#52514e;stroke:#fff;stroke-width:2"/><text x="90" y="304" text-anchor="middle" class="t-w">2</text>
+    </g>
+    <!-- 表示範囲ボタン・なめらか表示 -->
+    <g font-size="11">
+      <rect x="12" y="378" width="66" height="22" rx="4" style="fill:#fff;stroke:rgba(0,0,0,.3)"/><text x="45" y="393" text-anchor="middle" class="t-b">コース全体</text>
+      <rect x="82" y="378" width="38" height="22" rx="4" style="fill:#fff;stroke:rgba(0,0,0,.3)"/><text x="101" y="393" text-anchor="middle" class="t-b">SS1</text>
+      <rect x="124" y="378" width="38" height="22" rx="4" style="fill:#fff;stroke:rgba(0,0,0,.3)"/><text x="143" y="393" text-anchor="middle" class="t-b">SS2</text>
+      <rect x="166" y="378" width="38" height="22" rx="4" style="fill:#fff;stroke:rgba(0,0,0,.3)"/><text x="185" y="393" text-anchor="middle" class="t-b">全車</text>
+      <rect x="12" y="406" width="236" height="22" rx="4" style="fill:#fff;stroke:rgba(0,0,0,.25)"/>
+      <rect x="19" y="412" width="10" height="10" rx="2" style="fill:#1c5cab"/>
+      <text x="35" y="421" class="t-b">なめらか表示(ピンの位置は数秒〜十数秒前)</text>
+    </g>
+    <!-- 右パネル -->
+    <rect x="431" y="45" width="288" height="394" style="fill:#fcfcfb;stroke:#e1e0d9"/>
+    <text x="442" y="64" font-size="11" class="t-sub">エントリー・コース登録・リプレイ・速度超過一覧</text>
+    <line x1="431" y1="72" x2="719" y2="72" style="stroke:#e1e0d9"/>
+    <!-- 車両一覧 -->
+    <text x="442" y="90" font-size="12" class="t-b t-sub">車両</text>
+    <g font-size="11">
+      <text x="442" y="106" class="t-mut">No</text><text x="470" y="106" class="t-mut">状態</text><text x="560" y="106" class="t-mut">速度</text><text x="600" y="106" class="t-mut">位置</text><text x="660" y="106" class="t-mut">最終受信</text>
+      <rect x="436" y="111" width="278" height="18" style="fill:#fdf1f1;stroke:#0b0b0b;stroke-width:1.5"/>
+      <text x="442" y="124" class="t-b">5</text>
+      <rect x="468" y="114" width="46" height="13" rx="6.5" style="fill:#fcfcfb;stroke:#d03b3b"/>
+      <circle cx="476" cy="120.5" r="3.5" style="fill:#d03b3b"/><text x="483" y="124" style="fill:#d03b3b" class="t-b">SOS</text>
+      <text x="560" y="124">0</text><text x="600" y="124">SS2内</text><text x="660" y="124">2s</text>
+      <rect x="436" y="129" width="278" height="18" style="fill:#fdf8ec"/>
+      <text x="442" y="142" class="t-b">7</text>
+      <rect x="468" y="132" width="46" height="13" rx="6.5" style="fill:#fcfcfb;stroke:rgba(11,11,11,.1)"/>
+      <rect x="472.5" y="135" width="7" height="7" rx="1" style="fill:#fab219"/><text x="483" y="142" class="t-b">停止</text>
+      <text x="560" y="142">0</text><text x="600" y="142">SS1内</text><text x="660" y="142">1s</text>
+      <text x="442" y="160" class="t-b">3</text>
+      <rect x="468" y="150" width="62" height="13" rx="6.5" style="fill:#fcfcfb;stroke:rgba(11,11,11,.1)"/>
+      <rect x="473" y="153.5" width="6" height="6" style="fill:#ec835a" transform="rotate(45 476 156.5)"/><text x="483" y="160" class="t-b">速度超過</text>
+      <text x="560" y="160">82</text><text x="600" y="160">SS外</text><text x="660" y="160">4s</text>
+      <text x="442" y="178" class="t-b">1</text>
+      <rect x="468" y="168" width="46" height="13" rx="6.5" style="fill:#fcfcfb;stroke:rgba(11,11,11,.1)"/>
+      <circle cx="476" cy="174.5" r="3.5" style="fill:#0ca30c"/><text x="483" y="178" class="t-b">走行</text>
+      <text x="560" y="178">54</text><text x="600" y="178">SS外</text><text x="660" y="178">3s</text>
+      <text x="442" y="196" class="t-mut">…</text>
+    </g>
+    <line x1="431" y1="204" x2="719" y2="204" style="stroke:#e1e0d9"/>
+    <!-- 選択中の車両+速度グラフ -->
+    <text x="442" y="222" font-size="12" class="t-b t-sub">選択中の車両</text>
+    <rect x="652" y="210" width="58" height="18" rx="4" style="fill:#fcfcfb;stroke:rgba(11,11,11,.15)"/>
+    <text x="681" y="223" text-anchor="middle" font-size="10">選択解除</text>
+    <text x="442" y="240" font-size="11" class="t-sub">#5 状態 SOS ・ 速度 0 km/h ・ 位置 SS2内</text>
+    <rect x="442" y="250" width="266" height="66" style="fill:#fff;stroke:#e1e0d9"/>
+    <line x1="442" y1="272" x2="708" y2="272" style="stroke:#c2410c;stroke-dasharray:4 3"/>
+    <polyline points="446,300 480,292 520,266 560,264 590,286 610,306" style="fill:none;stroke:#1c5cab;stroke-width:1.8"/>
+    <rect x="614" y="252" width="92" height="62" style="fill:#e1e0d9;opacity:.7"/>
+    <line x1="431" y1="326" x2="719" y2="326" style="stroke:#e1e0d9"/>
+    <!-- アラート -->
+    <text x="442" y="344" font-size="12" class="t-b t-sub">アラート(新しい順)</text>
+    <g font-size="11">
+      <rect x="438" y="352" width="272" height="24" rx="4" style="fill:#fdf1f1;stroke:rgba(11,11,11,.1)"/>
+      <rect x="438" y="352" width="4" height="24" style="fill:#d03b3b"/>
+      <text x="448" y="368" class="t-mut">10:41:52</text><text x="506" y="368" class="t-b">🆘 #5 SOS発報</text>
+      <rect x="438" y="380" width="272" height="24" rx="4" style="fill:#f9f9f7;stroke:rgba(11,11,11,.1)"/>
+      <rect x="438" y="380" width="4" height="24" style="fill:#fab219"/>
+      <text x="448" y="396" class="t-mut">10:41:30</text><text x="506" y="396" class="t-b">🟡 #7 停止継続</text>
+      <rect x="438" y="408" width="272" height="24" rx="4" style="fill:#f9f9f7;stroke:rgba(11,11,11,.1)"/>
+      <rect x="438" y="408" width="4" height="24" style="fill:#ec835a"/>
+      <text x="448" y="424" class="t-mut">10:40:55</text><text x="506" y="424" class="t-b">🟠 #3 速度超過(SS外)</text>
+    </g>
+    <!-- 区画番号(図の内側の角に置く。吹き出し・引き出し線は使わない) -->
+    <g font-size="13" class="t-b">
+      <circle cx="172" cy="23" r="11" style="fill:#0b0b0b"/><text x="172" y="28" text-anchor="middle" class="t-w">1</text>
+      <circle cx="16" cy="60" r="11" style="fill:#0b0b0b"/><text x="16" y="65" text-anchor="middle" class="t-w">2</text>
+      <circle cx="490" cy="86" r="11" style="fill:#0b0b0b"/><text x="490" y="91"text-anchor="middle" class="t-w">3</text>
+      <circle cx="704" cy="242" r="11" style="fill:#0b0b0b"/><text x="704" y="247" text-anchor="middle" class="t-w">4</text>
+      <circle cx="704" cy="342" r="11" style="fill:#0b0b0b"/><text x="704" y="347" text-anchor="middle" class="t-w">5</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>管制コンソールの区画(模式図)。地図のピンは全車同じ見た目で、状態は地図ではなく右側の一覧・選択中の車両・アラート欄に文字で出ます。</figcaption>
+</figure>
+<ul class="legend-list">
+  <li><span class="num">1</span><span><b>ヘッダー</b>: 走行・停止・SOS・未受信の台数。SOS の車があると赤い「SOS対応中 #番号」の帯が出ます。右端は取得の状態(「更新 1秒前(1秒毎)」や「接続エラー」)。</span></li>
+  <li><span class="num">2</span><span><b>地図</b>: SSエリア(破線の輪郭+薄い塗り。全エリア同じ見た目)、地点(S / F / SP)、車両のピン。ピンは全車同じ灰色の丸にゼッケン番号で、<b>選択中の1台だけにリング</b>が付きます。ピンを押すとその車を選択します。左下のボタン(<span class="ui">コース全体</span>・各SS・<span class="ui">全車</span>)で表示範囲を合わせられます。</span></li>
+  <li><span class="num">3</span><span><b>車両一覧</b>: 重大な順に並びます。列は No・状態・速度・位置(<code>SS1内</code> / <code>SS外</code> / <code>コース未登録</code>)・最終受信・停止(停止の経過時間)。行を押すとその車を選択し、地図がその位置へ動きます。</span></li>
+  <li><span class="num">4</span><span><b>選択中の車両</b>: 状態・速度・位置・最終受信・停止経過と、<b>速度グラフ</b>(<a href="#chart">後述</a>)。<span class="ui">選択解除</span> で選択をやめます。</span></li>
+  <li><span class="num">5</span><span><b>アラート</b>: 新しい順。押すとその車を選択して地図を動かします。速度超過のアラートを押すと、速度グラフがその超過の時間帯に固定されます。</span></li>
+</ul>
+<p>右パネルの最上部には、エントリー画面・コース登録画面(どちらも要ログイン)と「リプレイ・速度超過一覧」へのリンクがあります。</p>
+<p><b>SOS を受けたとき</b>: 新しい SOS が届くと、その車が自動で選択され、地図がその位置へ動きます。地図に吹き出しは出ません。状態は一覧とアラート欄で確かめてください。</p>
+<p class="muted">コースが未登録のイベントでは、地図の上に「コース未登録 — …」の案内が出ます。</p>
+
+<h3 id="status">車両の状態</h3>
+<p>一覧の「状態」は、色・記号・文字の3つで表します(色だけで判断しないでください)。</p>
+<div class="tbl-wrap">
+<table>
+  <thead><tr><th>表示</th><th>意味</th></tr></thead>
+  <tbody>
+    <tr><td class="nw"><span class="badge st-sos"><span class="dot">!</span>SOS</span></td><td>乗員が SOS を発報した(最優先。一覧の最上位)。OK が届くと解除されます</td></tr>
+    <tr><td class="nw"><span class="badge st-stopped"><span class="dot"></span>停止</span></td><td>速度 5km/h 未満が30秒以上続いている</td></tr>
+    <tr><td class="nw"><span class="badge st-stopped-ok"><span class="dot"></span>停止・OK</span></td><td>停止中だが、乗員から OK(無事)が届いている</td></tr>
+    <tr><td class="nw"><span class="badge st-speeding"><span class="dot"></span>速度超過</span></td><td>SSエリア外で 60km/h 以上が10秒以上続いている最中</td></tr>
+    <tr><td class="nw"><span class="badge st-lost"><span class="dot"></span>未受信</span></td><td>最後の受信から60秒以上、位置が届いていない(圏外・画面消灯など。異常とは限りません)</td></tr>
+    <tr><td class="nw"><span class="badge st-running"><span class="dot"></span>走行</span></td><td>上のどれでもない</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="alerts">アラートの種類</h3>
+<p>アラート欄の各行は、左の色帯・記号・名称で重さを表します。名称は画面の表示そのままです。</p>
+<div class="tbl-wrap">
+<table>
+  <thead><tr><th>アラート</th><th>いつ出るか</th></tr></thead>
+  <tbody>
+    <tr><td class="nw"><span class="alert-sample lv-sos">🆘 SOS発報</span></td><td>乗員が SOS を発報した(競技者画面で長押し1.5秒)</td></tr>
+    <tr><td class="nw"><span class="alert-sample lv-critical">🔴 停止・無応答</span></td><td>SSエリア内で120秒停止し、OK も SOS も届いていない。現地確認を検討</td></tr>
+    <tr><td class="nw"><span class="alert-sample lv-warn">🟡 停止検知</span></td><td>SSエリア内で30秒停止</td></tr>
+    <tr><td class="nw"><span class="alert-sample lv-warn">🟡 停止継続</span></td><td>SSエリア内で60秒停止し、応答なし</td></tr>
+    <tr><td class="nw"><span class="alert-sample lv-caution">🟠 速度超過(SS外)</span></td><td>SSエリア外で 60km/h 以上が10秒継続。最高速度と継続秒数が本文に入ります</td></tr>
+    <tr><td class="nw"><span class="alert-sample lv-warn">🟡 通信途絶</span></td><td>最後の受信から180秒を超えた</td></tr>
+    <tr><td class="nw"><span class="alert-sample lv-warn">🟡 停止継続(SS外)</span></td><td>SSエリア外(またはコース未登録)で180秒を超えて停止</td></tr>
+    <tr><td class="nw"><span class="alert-sample lv-info">ℹ️ 停止(SS外)</span></td><td>SSエリア外(またはコース未登録)で30秒停止。信号・渋滞の可能性</td></tr>
+    <tr><td class="nw"><span class="alert-sample lv-info">ℹ️ 未受信</span></td><td>最後の受信から60秒。最後に届いた位置を表示し続けます</td></tr>
+    <tr><td class="nw"><span class="alert-sample lv-info">ℹ️ 停止(端末検知)</span></td><td>競技者のスマホが自分で停止を検知して知らせた(参考情報)</td></tr>
+    <tr><td class="nw"><span class="alert-sample lv-ok">✅ 乗員OK受信</span></td><td>乗員が OK を押した(停止は「停止・OK」に格下げ。SOS 中なら SOS 解除)</td></tr>
+    <tr><td class="nw"><span class="alert-sample lv-ok">✅ 受信再開</span></td><td>途切れていた位置の受信が戻った</td></tr>
+  </tbody>
+</table>
+</div>
+<p class="muted">一部のアラートには <span class="ui">proto をコピー</span> ボタンがあり、記録の内容を文字でコピーできます。アラート欄に表示されるのは直近の100件までです。</p>
+
+<h3 id="timeline">停止・通信途絶の段階</h3>
+<figure class="fig">
+  <div class="scroll">
+  <svg viewBox="0 0 720 300" role="img" aria-labelledby="tl-title">
+    <title id="tl-title">時間軸図: SSエリア内の停止は30秒で停止検知、60秒で停止継続、120秒で停止・無応答。SSエリア外の停止は30秒で停止(SS外)、180秒で停止継続(SS外)。通信は60秒で未受信、180秒で通信途絶</title>
+    <!-- 軸 -->
+    <g font-size="12">
+      <line x1="150" y1="262" x2="700" y2="262" style="stroke:#0b0b0b;stroke-width:1.5"/>
+      <g class="t-sub">
+        <line x1="160" y1="258" x2="160" y2="266" style="stroke:#0b0b0b"/><text x="160" y="282" text-anchor="middle">0秒</text>
+        <line x1="250" y1="258" x2="250" y2="266" style="stroke:#0b0b0b"/><text x="250" y="282" text-anchor="middle">30</text>
+        <line x1="340" y1="258" x2="340" y2="266" style="stroke:#0b0b0b"/><text x="340" y="282" text-anchor="middle">60</text>
+        <line x1="520" y1="258" x2="520" y2="266" style="stroke:#0b0b0b"/><text x="520" y="282" text-anchor="middle">120</text>
+        <line x1="700" y1="258" x2="700" y2="266" style="stroke:#0b0b0b"/><text x="700" y="282" text-anchor="middle">180</text>
+      </g>
+      <g style="stroke:#e1e0d9;stroke-dasharray:3 4">
+        <line x1="250" y1="20" x2="250" y2="256"/><line x1="340" y1="20" x2="340" y2="256"/>
+        <line x1="520" y1="20" x2="520" y2="256"/><line x1="700" y1="20" x2="700" y2="256"/>
+      </g>
+    </g>
+    <!-- レーン1: SSエリア内の停止 -->
+    <text x="10" y="56" font-size="13" class="t-b">SSエリア内で停止</text>
+    <text x="10" y="74" font-size="11" class="t-sub">(速度 5km/h 未満)</text>
+    <rect x="160" y="44" width="540" height="22" rx="3" style="fill:#f1f0ec"/>
+    <rect x="250" y="44" width="90" height="22" style="fill:#fab219;opacity:.55"/>
+    <rect x="340" y="44" width="180" height="22" style="fill:#fab219;opacity:.85"/>
+    <rect x="520" y="44" width="180" height="22" style="fill:#d03b3b;opacity:.85"/>
+    <g font-size="12" class="t-b">
+      <text x="254" y="86">🟡 停止検知</text>
+      <text x="344" y="86">🟡 停止継続</text>
+      <text x="524" y="86">🔴 停止・無応答</text>
+    </g>
+    <!-- レーン2: SSエリア外の停止 -->
+    <text x="10" y="136" font-size="13" class="t-b">SSエリア外で停止</text>
+    <text x="10" y="154" font-size="11" class="t-sub">(コース未登録も同じ)</text>
+    <rect x="160" y="124" width="540" height="22" rx="3" style="fill:#f1f0ec"/>
+    <rect x="250" y="124" width="448" height="22" style="fill:#898781;opacity:.35"/>
+    <rect x="692" y="124" width="8" height="22" style="fill:#fab219"/>
+    <g font-size="12" class="t-b">
+      <text x="254" y="166">ℹ️ 停止(SS外)</text>
+      <text x="696" y="166" text-anchor="end">180秒超で 🟡 停止継続(SS外)</text>
+    </g>
+    <!-- レーン3: 通信 -->
+    <text x="10" y="216" font-size="13" class="t-b">位置が届かない</text>
+    <text x="10" y="234" font-size="11" class="t-sub">(最後の受信から)</text>
+    <rect x="160" y="204" width="540" height="22" rx="3" style="fill:#f1f0ec"/>
+    <rect x="340" y="204" width="358" height="22" style="fill:none;stroke:#898781;stroke-width:2;stroke-dasharray:5 3"/>
+    <rect x="692" y="204" width="8" height="22" style="fill:#fab219"/>
+    <g font-size="12" class="t-b">
+      <text x="344" y="246">ℹ️ 未受信(一覧も「未受信」)</text>
+      <text x="696" y="246" text-anchor="end">🟡 通信途絶</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>停止と通信の段階。<b>OK か SOS が届くと、SSエリア内の停止はそれ以上段階が上がりません</b>。走り出す(5km/h 以上)と停止は解除されます。</figcaption>
+</figure>
+<p>山間部の SS では、正常に走っていても圏外で「未受信」になることがあります。未受信だけで異常とは決めず、最後の位置・停止の有無・ほかの車の様子と合わせて判断してください。</p>
+
+<h3 id="chart">速度超過と速度グラフ</h3>
+<p>速度超過は「<b>コースが登録済みで、SSエリア外で 60km/h 以上が10秒続いたとき</b>」に、アラート欄へ文字で載ります。SSエリア内は閉鎖区間なので速度を見ません。区間ごとの制限速度はありません。</p>
+<p>証拠は地図ではなく、選択中の車両の<b>速度グラフ</b>で見ます。</p>
+<figure class="fig">
+  <div class="scroll">
+  <svg viewBox="0 0 720 270" role="img" aria-labelledby="ch-title">
+    <title id="ch-title">速度グラフの見方: 横軸が時刻、縦軸が速度。60km/hの基準線を超えた部分が塗られる。SSエリア内の時間帯は灰色の帯で速度を描かない。グラフを押した時刻の位置が地図にひし形で1点だけ出る</title>
+    <!-- 枠 -->
+    <rect x="70" y="20" width="460" height="190" style="fill:#fff;stroke:#e1e0d9"/>
+    <g font-size="12" class="t-sub">
+      <text x="62" y="214" text-anchor="end">0</text>
+      <text x="62" y="138" text-anchor="end">40</text>
+      <text x="62" y="100" text-anchor="end">60</text>
+      <text x="62" y="24" text-anchor="end">100</text>
+      <text x="20" y="120" transform="rotate(-90 20 120)" text-anchor="middle">km/h</text>
+      <text x="70" y="230">10:40:00</text><text x="300" y="230" text-anchor="middle">10:41:00</text><text x="530" y="230" text-anchor="end">10:42:00</text>
+    </g>
+    <!-- SSエリア内の帯 -->
+    <rect x="400" y="20" width="130" height="190" style="fill:#e1e0d9;opacity:.75"/>
+    <text x="465" y="110" text-anchor="middle" font-size="12" class="t-sub">SSエリア内</text>
+    <text x="465" y="128" text-anchor="middle" font-size="12" class="t-sub">(監視対象外)</text>
+    <!-- 基準線 -->
+    <line x1="70" y1="96" x2="400" y2="96" style="stroke:#c2410c;stroke-width:1.5;stroke-dasharray:6 4"/>
+    <text x="396" y="90" text-anchor="end" font-size="12" style="fill:#c2410c;font-weight:700">基準 60km/h</text>
+    <!-- 超過部分の塗り -->
+    <path d="M170 96 L190 72 L230 58 L270 62 L300 80 L316 96 Z" style="fill:#ec835a;opacity:.45"/>
+    <!-- 速度の線 -->
+    <polyline points="70,150 110,128 150,108 170,96 190,72 230,58 270,62 300,80 316,96 350,124 380,140 400,150" style="fill:none;stroke:#1c5cab;stroke-width:2.5"/>
+    <!-- 押した時刻 -->
+    <line x1="230" y1="20" x2="230" y2="210" style="stroke:#0b0b0b;stroke-width:1.2;stroke-dasharray:3 3"/>
+    <rect x="223" y="51" width="14" height="14" transform="rotate(45 230 58)" style="fill:#ffd24a;stroke:#0b0b0b;stroke-width:2"/>
+    <!-- 説明 -->
+    <g font-size="13">
+      <rect x="556" y="34" width="20" height="12" style="fill:#ec835a;opacity:.45"/>
+      <text x="584" y="45">基準を超えた部分</text>
+      <rect x="556" y="66" width="20" height="12" style="fill:#e1e0d9"/>
+      <text x="584" y="77">SSエリア内(速度を</text>
+      <text x="584" y="95">描かない)</text>
+      <rect x="560" y="116" width="12" height="12" transform="rotate(45 566 122)" style="fill:#ffd24a;stroke:#0b0b0b;stroke-width:2"/>
+      <text x="584" y="127">押した時刻。その</text>
+      <text x="584" y="145">位置を地図に ◆ で</text>
+      <text x="584" y="163">1点だけ表示</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>速度グラフの見方。既定は直近120秒で、現在時刻に合わせて流れます。</figcaption>
+</figure>
+<ul>
+  <li>速度超過のアラートを押すと、その車が選択され、グラフが<b>その超過の時間帯に固定</b>されます。<span class="ui">現在に戻す</span> で直近120秒の表示に戻ります。</li>
+  <li>グラフを押すと、<b>その時刻にいた位置が地図に ◆ で1点だけ</b>出ます(「#3 10:40:30 の位置」のような文字つき)。前に押した点は消えます。<span class="ui">位置表示を消す</span> で消せます。SSエリア内の時刻と、記録の無い時刻では出ません。</li>
+  <li>地図に走った跡(線や点の連なり)は出ません。経路を確かめたいときも、グラフを押して1点ずつ見ます。</li>
+  <li>コースが未登録のイベントでは、SSエリアの内外が分からないため、グラフに速度は出ません。</li>
+</ul>
+
+<h3 id="smooth">なめらか表示</h3>
+<p>地図左下の「なめらか表示(ピンの位置は数秒〜十数秒前)」は、走行中の車のピンを少し前の位置で連続して動かす表示です。既定はオンで、オン / オフは PC ごとに覚えています。</p>
+<ul>
+  <li>ピンの遅れは車ごとに自動で決まります。SSエリア内(約1.5秒ごとに届く車)は約3〜4秒、SSエリア外(10秒ごとに届く車)は十数秒です。</li>
+  <li>遅れるのは<b>走行中の車のピンの位置だけ</b>です。一覧・状態・台数・アラート・速度グラフ・SOS の帯は遅れません。停止・停止OK・SOS・未受信の車のピンは最新の位置にすぐ置かれます。</li>
+  <li>「今まさにどこか」を正確に知りたいときは、オフにするか一覧の「最終受信」を見てください。</li>
+</ul>
+
+<!-- ===================================================================== -->
+<h2 id="after">4. 競技後</h2>
+
+<h3 id="replay">リプレイ</h3>
+<p>管制コンソールの右パネル最上部の「リプレイ・速度超過一覧」を押すと、別のタブでリプレイが開きます(主催者キーの URL で開くので、管制スタッフも使えます)。競技中に開いても、ライブの管制には影響しません。</p>
+<figure class="fig">
+  <div class="scroll">
+  <svg viewBox="0 0 720 96" role="img" aria-labelledby="rp-title">
+    <title id="rp-title">リプレイの再生バー: リプレイの表示、再生ボタン、倍速、マイナス1分、プラス1分、スライダー、再生位置の日時、速度超過一覧、ライブを開く</title>
+    <rect x="0" y="16" width="720" height="46" rx="6" style="fill:#2f3a4a"/>
+    <g font-size="12" class="t-b">
+      <rect x="10" y="27" width="62" height="24" rx="4" style="fill:#ffd24a"/><text x="41" y="44" text-anchor="middle" style="fill:#2f3a4a">リプレイ</text>
+      <rect x="80" y="27" width="66" height="24" rx="5" style="fill:#fff"/><text x="113" y="44" text-anchor="middle" style="fill:#2f3a4a">▶ 再生</text>
+      <rect x="152" y="27" width="40" height="24" rx="5" style="fill:#fff"/><text x="172" y="44" text-anchor="middle" style="fill:#2f3a4a">×10</text>
+      <rect x="198" y="27" width="44" height="24" rx="5" style="fill:#fff"/><text x="220" y="44" text-anchor="middle" style="fill:#2f3a4a">−1分</text>
+      <rect x="248" y="27" width="44" height="24" rx="5" style="fill:#fff"/><text x="270" y="44" text-anchor="middle" style="fill:#2f3a4a">+1分</text>
+      <line x1="302" y1="39" x2="440" y2="39" style="stroke:#cfe3ff;stroke-width:3"/>
+      <circle cx="400" cy="39" r="7" style="fill:#fff"/>
+      <text x="448" y="44" class="t-w" style="font-weight:400">10:41:52</text>
+      <rect x="512" y="27" width="96" height="24" rx="5" style="fill:#fff"/><text x="560" y="44" text-anchor="middle" style="fill:#2f3a4a">速度超過一覧</text>
+      <text x="620" y="44" style="fill:#cfe3ff;font-weight:400;text-decoration:underline">ライブを開く</text>
+    </g>
+    <text x="0" y="86" font-size="12" class="t-sub">倍速は ×1〜×120。開いた直後は最後の時点で止まっています。</text>
+  </svg>
+  </div>
+  <figcaption>リプレイの再生バー(濃い色の帯)。「リプレイ表示中(ライブではありません)」と表示され、ライブと見分けられます。</figcaption>
+</figure>
+<ul>
+  <li>時間軸は<b>サーバーが受け取った時刻</b>です。再生位置の時刻に、ライブの管制が見ていたのと同じ一覧・アラート・速度グラフが出ます。</li>
+  <li>地図に出るのは、その時刻の各車の位置だけです。走った跡は残りません。</li>
+  <li>リプレイを見ている間に<b>ライブで SOS が出ると</b>、再生バーに「⚠ ライブで SOS 発生中」が出ます。押すとライブの管制が開きます。</li>
+</ul>
+
+<h3 id="speeding-list">速度超過一覧と CSV</h3>
+<p>再生バーの <span class="ui">速度超過一覧</span> を押すと、全期間の速度超過(SSエリア外で 60km/h 以上が10秒以上)が右パネルに表で出ます。列は No・開始・終了・継続・最高速度です。</p>
+<ul>
+  <li>行を押すと、その時刻へ移動してその車を選択し、速度グラフがその時間帯に固定されます。グラフを押せば、その時刻の位置を地図で1点ずつ確かめられます。</li>
+  <li><span class="ui">CSV で保存</span> で、ゼッケン・開始 / 終了時刻・継続秒・最高速度・基準・検知地点の緯度経度を CSV ファイル(Excel で開ける形式)に保存します。</li>
+  <li>コースが未登録のイベントでは、速度超過は判定していないため一覧は空です。</li>
+</ul>
+
+<h3 id="delete">イベントの削除</h3>
+<p>競技が終わり、記録が要らなくなったら、イベントを削除して位置データを消してください。</p>
+<ol class="steps">
+  <li>トップページの「自分のイベント」一覧で、そのイベントの <span class="ui">削除</span> を押します。</li>
+  <li>確認欄にイベントコードを入力すると <span class="ui">削除する</span> が押せるようになります。</li>
+</ol>
+<div class="dangerbox"><b>削除すると、位置データ・コース・エントリーがすべて消え、元に戻せません。</b>速度超過の記録が必要なら、先にリプレイで <span class="ui">CSV で保存</span> しておいてください。削除したイベントの管制コンソール・参加URLは使えなくなります。</div>
+
+<!-- ===================================================================== -->
+<h2 id="trouble">5. 注意点とよくあるトラブル</h2>
+
+<div class="dangerbox">
+  <b>管制コンソールを開いている PC が1台も無いと、SOS を受けても誰にも通知されません。</b>
+  サーバーは位置を保存するだけで、メールや電話で知らせる機能はありません。競技中は、管制コンソールを開いた PC を常に1台以上、スリープさせずに置いてください。管制コンソールに音での通知はないので、画面を見ている人を決めておいてください。
+</div>
+
+<h3>競技者のスマホについて</h3>
+<ul>
+  <li><b>画面を点けたまま、給電しながら</b>使うのが前提です。スマホの Web ページは、画面が消えると位置を取れません。その間は管制で「未受信」になります。車載ホルダーと充電ケーブルを用意するよう案内してください。</li>
+  <li>古い iPhone(iOS 16.4 より前)では画面の点灯を自動で保てないため、「画面を消さないでください」の表示だけになります。</li>
+  <li>スマホの速度の値は機種によってばらつきます。速度超過は「10秒継続」を条件にして誤検知を抑えています。</li>
+  <li>端末の時計が大きくずれていると、速度グラフにその車の点が出ないことがあります。</li>
+</ul>
+
+<h3>参加URL・主催者キーの扱い</h3>
+<ul>
+  <li><b>参加URL(QR)は秘密</b>です。知っている人は、そのゼッケンとして位置や SOS を送れます。印刷したシートの扱いに注意し、漏れたら <span class="ui">再発行</span> してください。</li>
+  <li>主催者キー入りの管制コンソールの URL も秘密です。管制スタッフ以外に渡さないでください。</li>
+  <li>イベントコードだけでは参加できません。競技者には必ず車ごとの参加URLを渡してください。</li>
+</ul>
+
+<h3>よくあるトラブル</h3>
+<div class="tbl-wrap">
+<table>
+  <thead><tr><th>起きたこと</th><th>考えられる原因と対処</th></tr></thead>
+  <tbody>
+    <tr><td>競技者のスマホに「参加URLが無効です。主催者に確認してください」と出る</td>
+      <td>URL を再発行した後の古い URL・削除した車・URL の一部が欠けている、のどれかです。エントリー画面でその車の参加URLを確かめて渡し直してください。</td></tr>
+    <tr><td>ある車がずっと「未受信」</td>
+      <td>参加ボタンを押していない・画面が消えた・圏外、が多い原因です。エントリー画面の「最終受信」で、一度でも届いたかを確かめられます。圏外の間の記録は、電波が戻るとまとめて届きます。</td></tr>
+    <tr><td>SSエリアの手前の一般道で速度超過が出ない / 停止が SS内停止として出る</td>
+      <td>エリアを粗く囲んだため、その道がSSエリアに入っています。必要ならコース登録でエリアを少し小さくしてください(道路の形をなぞる必要はありません)。</td></tr>
+    <tr><td>速度超過が1件も出ない・グラフに速度が出ない</td>
+      <td>コースが未登録です(地図に「コース未登録」の案内が出ます)。コース登録でSSエリアを囲んで保存し、管制コンソールを開き直してください。</td></tr>
+    <tr><td>管制コンソールの右上に「主催者キーが違います」</td>
+      <td>URL の主催者キーが欠けているか違います。イベント一覧の <span class="ui">管制コンソール</span> から URL を取り直してください。</td></tr>
+    <tr><td>コース登録・エントリーの画面が「ログインが必要です」などで開けない</td>
+      <td>どちらも、パスキーでログインしたイベントの作成者か管理者だけが開けます。主催者キーの URL では開けません。トップでログインしてから、イベント一覧のボタンで開いてください。</td></tr>
+    <tr><td>パスキーで登録・ログインできない</td>
+      <td>パスキーは <b>HTTPS のページでしか動きません</b>。アドレスが <code>https://</code> で始まる正しい URL で開いているか確かめてください。古いブラウザでは更新を求められることがあります。</td></tr>
+    <tr><td>ログインに使っていた端末をなくした</td>
+      <td>別の端末にもパスキーを登録してあれば、そちらでログインし、「パスキーの管理」でなくした端末のパスキーを削除します。無ければ、管理者に「パスキーを初期化して再招待」を依頼してください。</td></tr>
+    <tr><td>招待メールが届かない・リンクの期限が切れた</td>
+      <td>迷惑メールフォルダを確かめてください。届かないときは、管理者の画面に出る招待リンクを直接受け取ります。期限(24時間)が切れたら招待し直してもらいます。</td></tr>
+  </tbody>
+</table>
+</div>
+
+<footer>
+  RallyFlare — ラリー主催者向けセーフティトラッキング。<a href="index.html">トップへ</a> ・ <a href="guide-driver.html">競技者向けの使い方</a>
+</footer>
+
+</body>
+</html>

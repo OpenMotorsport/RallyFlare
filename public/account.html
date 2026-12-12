@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1c5cab">
+<title>RallyFlare アカウント</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/base.css?v=27">
+<style>
+  body { max-width: 760px; margin: 0 auto; padding: 32px 20px 60px; }
+  .panel {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin: 18px 0;
+  }
+  .panel h2 { font-size: 16px; margin-bottom: 12px; }
+  .panel p { margin: 6px 0; }
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 10px 0; }
+  input {
+    display: block; width: 100%; margin-top: 4px;
+    font: 600 16px var(--font); padding: 9px 12px;
+    border: 1.5px solid var(--hairline); border-radius: 8px; background: var(--page);
+  }
+  [hidden] { display: none !important; }
+  .back { font-size: 13px; }
+  .ok-msg { background: #e8f5e8; color: #185c18; border-radius: 8px; padding: 10px 14px; font-size: 13px; margin: 12px 0; }
+  .kv { margin: 10px 0; }
+  .kv .k { font-size: 12px; color: var(--muted); }
+  .kv .v { font-weight: 700; font-size: 15px; word-break: break-all; }
+  .cred-list { list-style: none; margin: 0; padding: 0; }
+  .cred {
+    background: var(--page); border: 1px solid var(--border); border-radius: 8px;
+    padding: 10px 14px; margin: 8px 0;
+  }
+  .cred-head { display: flex; align-items: center; gap: 10px; }
+  .cred-label { font-weight: 700; word-break: break-all; margin-right: auto; }
+  .cred-meta { font-size: 12px; color: var(--muted); }
+  .btn.danger { color: var(--st-critical); border-color: var(--st-critical); }
+  .btn.danger-solid { background: var(--st-critical); border-color: var(--st-critical); color: #fff; }
+  .confirm {
+    margin-top: 8px; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--st-critical); background: #fbeeee; font-size: 13px;
+  }
+  .confirm .row { display: flex; gap: 6px; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<p class="back"><a href="index.html">← トップへ</a></p>
+<h1>RallyFlare アカウント</h1>
+
+<div class="err" id="me-err"></div>
+
+<!-- 未設定 -->
+<div class="panel" id="unconfigured-panel" hidden>
+  <h2>アカウント機能が未設定です</h2>
+  <p>サーバーに設定ファイル(<code>data/config.php</code>)がまだありません。サーバー管理者に設定を依頼してください。</p>
+</div>
+
+<!-- ?invite=<token>: 招待の確認 → パスキー登録 -->
+<div class="panel" id="invite-panel" hidden>
+  <h2>パスキーの登録(招待)</h2>
+  <div id="invite-body" hidden>
+    <div class="kv"><span class="k">メールアドレス</span><div class="v" id="inv-email"></div></div>
+    <div class="kv"><span class="k">役割</span><div class="v" id="inv-role"></div></div>
+    <p>この端末にパスキーを登録します。登録すると、以後はこの端末の指紋・顔・画面ロックでログインできます。</p>
+    <label>この端末の名前(任意)<input id="inv-label" maxlength="60" placeholder="例: 自分のiPhone"></label>
+    <button class="btn-lg" id="btn-inv-register">パスキーを登録する</button>
+  </div>
+  <div class="err" id="inv-err"></div>
+  <div class="ok-msg" id="inv-done" hidden>登録しました。ログインしています。<a href="index.html">トップへ進む</a></div>
+</div>
+
+<!-- bootstrap かつ未ログイン: 管理者メールの入力 → 招待メール送信 -->
+<div class="panel" id="bootstrap-panel" hidden>
+  <h2>初期設定: 管理者の登録</h2>
+  <p>管理者のパスキーがまだ登録されていません。サーバーの設定で管理者に指定したメールアドレスを入力してください。
+    登録用のリンク(24時間有効)をメールで送ります。</p>
+  <label>管理者のメールアドレス<input id="bs-email" type="email" autocomplete="email" placeholder="admin@example.org"></label>
+  <button class="btn-lg" id="btn-bootstrap">招待メールを送る</button>
+  <div class="err" id="bs-err"></div>
+  <div class="ok-msg" id="bs-done" hidden>管理者として設定されたアドレスであれば、招待メールを送りました。メールのリンクから登録してください。</div>
+</div>
+
+<!-- 未ログイン(bootstrap でない) -->
+<div class="panel" id="guest-panel" hidden>
+  <h2>ログインしていません</h2>
+  <p>パスキーの管理にはログインが必要です。<a href="index.html">トップ</a>からログインしてください。
+    初めての方は、管理者から届いた招待メールのリンクを開いてください。</p>
+</div>
+
+<!-- ログイン中: 自分のパスキー一覧・端末の追加・削除 -->
+<div id="member" hidden>
+  <div class="panel">
+    <h2>アカウント</h2>
+    <div class="kv"><span class="k">メールアドレス</span><div class="v" id="me-email"></div></div>
+    <div class="kv"><span class="k">役割</span><div class="v" id="me-role"></div></div>
+  </div>
+  <div class="panel">
+    <h2>登録済みのパスキー</h2>
+    <ul class="cred-list" id="creds"></ul>
+    <div class="err" id="creds-err"></div>
+  </div>
+  <div class="panel">
+    <h2>この端末を追加</h2>
+    <p>別の端末(スマホ・PC)からもログインできるように、パスキーを追加します。追加したい端末でこの画面を開いてください。</p>
+    <label>この端末の名前(任意)<input id="add-label" maxlength="60" placeholder="例: 事務所のPC"></label>
+    <button class="btn-lg" id="btn-add">パスキーを追加する</button>
+    <div class="err" id="add-err"></div>
+    <div class="ok-msg" id="add-done" hidden>追加しました。</div>
+  </div>
+</div>
+
+<script src="lib/webauthn-util.js?v=27"></script>
+<script>
+(function () {
+  "use strict";
+  const $ = function (id) { return document.getElementById(id); };
+  const API = "api/";
+  const W = RallyWebAuthn;
+  const ROLE = { admin: "管理者", organizer: "主催者" };
+
+  const params = new URLSearchParams(location.search);
+  let inviteToken = params.get("invite") || "";
+  let me = null;
+
+  async function api(path, body) {
+    const opt = { credentials: "same-origin" };
+    if (body !== undefined) {
+      opt.method = "POST";
+      opt.headers = { "Content-Type": "application/json" };
+      opt.body = JSON.stringify(body);
+    }
+    let res;
+    try {
+      res = await fetch(API + path, opt).then(function (r) { return r.json(); });
+    } catch (e) {
+      throw new Error("サーバーに接続できませんでした");
+    }
+    if (!res || !res.ok) {
+      const err = new Error(W.apiErrorText(res && res.error));
+      err.code = res && res.error;
+      throw err;
+    }
+    return res;
+  }
+
+  function fmtDate(ms) {
+    if (!ms) return "-";
+    const d = new Date(ms);
+    const p = function (n) { return String(n).padStart(2, "0"); };
+    return d.getFullYear() + "/" + p(d.getMonth() + 1) + "/" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  // パスキーを作って register-finish まで通す(token があれば招待、無ければログイン中の端末追加)
+  async function register(label, token) {
+    if (typeof PublicKeyCredential === "undefined" || !navigator.credentials) throw new Error(W.MSG.unsupported);
+    const optBody = token ? { token: token } : {};
+    const opt = await api("auth.php?a=register-options", optBody);
+    let cred;
+    try {
+      cred = await navigator.credentials.create({ publicKey: W.creationOptions(opt.publicKey) });
+    } catch (e) {
+      throw new Error(W.describeError(e));
+    }
+    if (!cred) throw new Error(W.MSG.badCredential);
+    const body = { challengeId: opt.challengeId, credential: W.registrationCredential(cred) };
+    if (token) body.token = token;
+    if (label) body.label = label;
+    const res = await api("auth.php?a=register-finish", body);
+    return res.user;
+  }
+
+  // ---- 状態の出し分け ----
+  async function refresh() {
+    $("me-err").textContent = "";
+    try {
+      me = await api("auth.php?a=me");
+    } catch (e) {
+      me = null;
+      $("me-err").textContent = "ログイン状態を確認できませんでした: " + e.message;
+    }
+    const configured = !!(me && me.configured);
+    const user = me && me.user;
+    const inviting = configured && !!inviteToken;
+    $("unconfigured-panel").hidden = !me || configured;
+    $("invite-panel").hidden = !inviting;
+    $("bootstrap-panel").hidden = !(configured && !inviting && me.bootstrap && !user);
+    $("guest-panel").hidden = !(configured && !inviting && !me.bootstrap && !user);
+    $("member").hidden = !(configured && !inviting && user);
+    if (inviting) await loadInvite();
+    else if (user) {
+      $("me-email").textContent = user.email;
+      $("me-role").textContent = ROLE[user.role] || user.role;
+      await loadCredentials();
+    }
+    return me;
+  }
+
+  // ---- 招待 ----
+  async function inviteInfo(token) {
+    return api("auth.php?a=invite-info", { token: token });
+  }
+
+  async function loadInvite() {
+    $("inv-err").textContent = "";
+    $("invite-body").hidden = true;
+    try {
+      const info = await inviteInfo(inviteToken);
+      $("inv-email").textContent = info.email;
+      $("inv-role").textContent = ROLE[info.role] || info.role;
+      $("invite-body").hidden = false;
+    } catch (e) {
+      $("inv-err").textContent = e.message;
+    }
+  }
+
+  $("btn-inv-register").addEventListener("click", async function () {
+    $("inv-err").textContent = "";
+    this.disabled = true;
+    try {
+      await register($("inv-label").value.trim(), inviteToken);
+      // 招待リンクは使用済みになるので URL から外す(再読み込みで無効な招待を出さない)
+      inviteToken = "";
+      history.replaceState(null, "", location.pathname);
+      $("invite-body").hidden = true;
+      $("inv-done").hidden = false;
+    } catch (e) {
+      $("inv-err").textContent = e.message;
+      this.disabled = false;
+    }
+  });
+
+  // ---- bootstrap ----
+  async function bootstrap(email) {
+    return api("auth.php?a=bootstrap", { email: email });
+  }
+
+  $("btn-bootstrap").addEventListener("click", async function () {
+    $("bs-err").textContent = "";
+    $("bs-done").hidden = true;
+    const email = $("bs-email").value.trim();
+    if (!/^[^@\s]+@[^@\s]+$/.test(email)) { $("bs-err").textContent = "メールアドレスを確認してください"; return; }
+    this.disabled = true;
+    try {
+      await bootstrap(email);
+      $("bs-done").hidden = false;
+    } catch (e) {
+      $("bs-err").textContent = e.message;
+    }
+    this.disabled = false;
+  });
+
+  // ---- 自分のパスキー ----
+  async function loadCredentials() {
+    $("creds-err").textContent = "";
+    let res;
+    try {
+      res = await api("auth.php?a=credentials");
+    } catch (e) {
+      $("creds-err").textContent = "一覧を読み込めませんでした: " + e.message;
+      return null;
+    }
+    renderCredentials(res.credentials || []);
+    return res.credentials;
+  }
+
+  function renderCredentials(list) {
+    const ul = $("creds");
+    ul.textContent = "";
+    if (!list.length) ul.appendChild(el("li", "muted", "パスキーがありません。"));
+    list.forEach(function (c) {
+      const li = el("li", "cred");
+      const head = el("div", "cred-head");
+      head.appendChild(el("span", "cred-label", c.label || "(名前なし)"));
+      const del = el("button", "btn danger", "削除");
+      del.type = "button";
+      del.addEventListener("click", function () { openDeleteConfirm(li, c); });
+      head.appendChild(del);
+      li.appendChild(head);
+      li.appendChild(el("div", "cred-meta", "登録 " + fmtDate(c.created) + " ・ 最終使用 " + fmtDate(c.lastUsed)));
+      ul.appendChild(li);
+    });
+  }
+
+  function openDeleteConfirm(li, c) {
+    if (li.querySelector(".confirm")) return;
+    const box = el("div", "confirm");
+    box.appendChild(el("div", "", "「" + (c.label || "名前なし") + "」のパスキーを削除します。その端末ではログインできなくなります。"));
+    const row = el("div", "row");
+    const ok = el("button", "btn danger-solid", "削除する");
+    ok.type = "button";
+    const cancel = el("button", "btn", "やめる");
+    cancel.type = "button";
+    row.appendChild(ok);
+    row.appendChild(cancel);
+    box.appendChild(row);
+    const err = el("div", "err");
+    box.appendChild(err);
+    li.appendChild(box);
+    cancel.addEventListener("click", function () { box.remove(); });
+    ok.addEventListener("click", async function () {
+      ok.disabled = true;
+      err.textContent = "";
+      try {
+        await deleteCredential(c.id);
+      } catch (e) {
+        err.textContent = e.message;
+        ok.disabled = false;
+      }
+    });
+  }
+
+  async function deleteCredential(id) {
+    await api("auth.php?a=credential-delete", { id: id });
+    await loadCredentials();
+  }
+
+  $("btn-add").addEventListener("click", async function () {
+    $("add-err").textContent = "";
+    $("add-done").hidden = true;
+    this.disabled = true;
+    try {
+      await register($("add-label").value.trim());
+      $("add-label").value = "";
+      $("add-done").hidden = false;
+      await loadCredentials();
+    } catch (e) {
+      $("add-err").textContent = e.message;
+    }
+    this.disabled = false;
+  });
+
+  refresh();
+
+  // 手動検証フック
+  window.__rallyAccount = {
+    refresh: refresh,
+    me: function () { return me; },
+    inviteInfo: inviteInfo,
+    register: register,
+    bootstrap: bootstrap,
+    loadCredentials: loadCredentials,
+    deleteCredential: deleteCredential,
+  };
+})();
+</script>
+</body>
+</html>

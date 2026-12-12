@@ -1,0 +1,125 @@
+/* organizer-after.css — 対策後モックの差分スタイル(organizer.css の後に読み込む)
+ *
+ * 変更は4点。
+ *  1. 車両ピンは全車同一の中立色。状態(走行/停止/未受信/SOS)を色・形で表さない
+ *  2. 選択中だけをリングで示す(リングは「選択中」を表し、車両の状態とは無関係)
+ *  3. 地図の吹き出し(ポップアップ)を廃止し、詳細はすべて地図の外の右パネルに出す
+ *  4. 速度の推移は右パネルのグラフで示す。地図には、グラフで押した時刻の位置を1点だけ出す
+ */
+
+/* ---- 右パネル: 注記 / 車両リスト / 選択中 / アラート ---- */
+/* 車両リストは残りの高さに収めてスクロールさせる(選択中パネルの速度グラフとアラート欄が
+   画面外へ押し出されないように)。 */
+#side { grid-template-rows: auto minmax(96px, 1fr) auto minmax(120px, 0.8fr); }
+#carlist-wrap { overflow-y: auto; min-height: 0; }
+#carlist thead th { position: sticky; top: 0; background: var(--surface-1); z-index: 1; }
+
+#side-note {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #6b4d00;
+  background: #fdf3d7;
+  border-bottom: 1px solid #e0c368;
+  padding: 6px 12px;
+}
+#side-note b { font-weight: 700; }
+#side-note a { color: inherit; }
+
+#sel-wrap { border-bottom: 1px solid var(--hairline); padding-bottom: 8px; }
+#sel-wrap h2 { display: flex; align-items: baseline; gap: 8px; }
+#sel-clear { margin-left: auto; font-size: 11.5px; padding: 2px 9px; }
+#sel-clear[hidden] { display: none; }
+#sel-empty { padding: 2px 12px 4px; font-size: 12px; color: var(--muted); }
+#sel-body { padding: 0 12px; display: none; }
+#sel-body.on { display: block; }
+#sel-head {
+  display: flex; align-items: baseline; gap: 8px;
+  font-size: 14px; font-weight: 700; margin-bottom: 4px;
+}
+#sel-head .crew { font-size: 12px; font-weight: 400; color: var(--ink-2); }
+#sel-grid {
+  display: grid; grid-template-columns: auto 1fr; gap: 2px 10px;
+  font-size: 12.5px;
+}
+#sel-grid dt { color: var(--muted); }
+#sel-grid dd { margin: 0; }
+
+/* ---- 地図: SSエリア(唯一のコース地理データ) ---- */
+.ss-area-label {
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  font: 700 11px/1.2 var(--font);
+  color: #b34a1a;
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
+  white-space: nowrap;
+}
+
+/* ---- POI(地点): S / F / SP。カーナビのPOIと同じ性質の地点情報 ----
+   色分けは見分けやすさのため。色に意味を持たせてはならないのは競技車両のアイコンであり、
+   固定地点には及ばない(対策前と同じ色分け)。 */
+.poi-badge {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px !important;
+  height: 20px !important;
+  border-radius: 4px;
+  background: #52514e;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  font: 700 11px/1 var(--font);
+  color: #fff;
+}
+.poi-badge.tone-ss { background: #b34a1a; }   /* SSスタート / フィニッシュ */
+.poi-badge.tone-base { background: #5a4fc4; } /* 運営拠点(サービスパーク)。車両ピンの灰と紛れないよう藍 */
+
+/* ---- 車両ピン: 状態を持たせない ---- */
+.car-pin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  font: 700 12px/1 var(--font);
+  color: #fff;
+  background: #52514e; /* 全車共通。走行状態・電波の受信状況とは無関係 */
+}
+/* 選択中であることだけを表す。拡大は Leaflet が transform を使うため使わず、
+   リング(box-shadow)と枠の太さで示す。色の意味づけはしない。 */
+.car-pin.sel {
+  border-width: 3px;
+  box-shadow: 0 0 0 3px #fff, 0 0 0 6px rgba(11, 11, 11, 0.6), 0 2px 6px rgba(0, 0, 0, 0.45);
+}
+.leaflet-marker-icon.car-pin { transition: transform 0.9s linear; }
+
+#carlist tbody tr.sel { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+/* ---- 速度グラフ(地図の外) ----
+   走行軌跡を地図に描く代わり。速度の表現はこのグラフだけが持つ。 */
+#spd-wrap { margin-top: 8px; border-top: 1px dashed var(--hairline); padding-top: 6px; }
+#spd-title { display: flex; align-items: baseline; gap: 6px; font-size: 12px; font-weight: 700; }
+#spd-title .muted { font-weight: 400; font-size: 11px; }
+#spd-clear { margin-left: auto; font-size: 11px; padding: 1px 8px; }
+#spd-clear[hidden] { display: none; }
+#spd-chart { display: block; width: 100%; height: auto; margin-top: 2px; cursor: crosshair; touch-action: none; user-select: none; }
+#spd-chart text { font: 9px var(--font); fill: var(--muted); }
+#spd-read { font-size: 11.5px; color: var(--ink-2); min-height: 1.5em; }
+#spd-read b { color: var(--ink); }
+
+/* ---- 履歴の1点: グラフで押した時刻の位置 ----
+   出すのは常に1点だけ。色・形は「グラフで選んだ時刻の位置」を示すだけで、速度や状態は表さない。 */
+.hist-point { background: none !important; border: none !important; }
+.hist-point i {
+  display: block; width: 14px; height: 14px; margin: 2px;
+  background: #ffd24a; border: 2.5px solid #0b0b0b; transform: rotate(45deg);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+.hist-point span {
+  position: absolute; left: 24px; top: 1px; white-space: nowrap;
+  font: 700 11px/1.4 var(--font); color: #0b0b0b;
+  background: rgba(255, 255, 255, 0.92); border: 1px solid #0b0b0b; border-radius: 3px; padding: 0 5px;
+}

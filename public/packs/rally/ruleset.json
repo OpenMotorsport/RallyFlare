@@ -1,0 +1,32 @@
+{
+  "packId": "rally",
+  "schemaVersion": 1,
+  "minEngineVersion": "0.0.1",
+  "i18n": { "ja": { "stop": "停止", "speeding": "速度超過", "commLost": "通信途絶", "sos": "SOS", "ok": "乗員OK" } },
+  "rules": [
+    {
+      "id": "stop", "primitive": "thresholdHold", "field": "speedKph", "cmp": "lt", "value": 5,
+      "zones": {
+        "special": {
+          "stages": [
+            { "minSec": 30, "level": "warn" },
+            { "minSec": 60, "level": "warnStrong" },
+            { "minSec": 120, "level": "critical" }
+          ],
+          "suppressedBy": ["ok", "sos"]
+        },
+        "outside": { "stages": [ { "minSec": 30, "level": "info" }, { "minSec": 180, "level": "warn" } ] }
+      }
+    },
+    {
+      "id": "speeding", "primitive": "speedOver", "inZones": ["outside"],
+      "cmp": "ge", "thresholdKph": 60, "holdSec": 10, "level": "warn", "evidence": true
+    },
+    {
+      "id": "commLost", "primitive": "commLost",
+      "stages": [ { "minSec": 60, "level": "info" }, { "minSec": 180, "level": "warn" } ]
+    },
+    { "id": "sos", "primitive": "eventAlert", "event": "sos", "level": "criticalBlink", "priority": 100 },
+    { "id": "ok", "primitive": "eventAlert", "event": "ok", "level": "info", "suppresses": "stop" }
+  ]
+}

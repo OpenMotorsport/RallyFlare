@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1c5cab">
+<title>RallyFlare ラリー管制</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/base.css?v=27">
+<style>
+  body { max-width: 760px; margin: 0 auto; padding: 32px 20px 60px; }
+  .lead { font-size: 15px; color: var(--ink-2); }
+  .concept {
+    font-size: 17px; font-weight: 700;
+    border-left: 4px solid var(--accent);
+    padding: 6px 14px; margin: 18px 0; background: var(--surface-1);
+  }
+  .guides { margin: -6px 0 18px; font-size: 14px; }
+  .panel {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px 22px; margin: 18px 0;
+  }
+  .panel h2 { font-size: 16px; margin-bottom: 12px; }
+  .panel p { margin: 6px 0; }
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 10px 0; }
+  input {
+    display: block; width: 100%; margin-top: 4px;
+    font: 600 16px var(--font); padding: 9px 12px;
+    border: 1.5px solid var(--hairline); border-radius: 8px; background: var(--page);
+  }
+  [hidden] { display: none !important; }
+  .userbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+    font-size: 13px; padding: 10px 14px; margin: 18px 0;
+    background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .userbar .who { font-weight: 600; margin-right: auto; word-break: break-all; }
+  .kv { margin: 10px 0; }
+  .kv .k { font-size: 12px; color: var(--muted); }
+  .kv code {
+    display: block; background: #f1f0ec; padding: 8px 10px; border-radius: 6px;
+    font-size: 14px; user-select: all; word-break: break-all; margin-top: 3px;
+  }
+  .keywarn {
+    background: #fdf3d7; color: #6b4d00; border-radius: 8px;
+    padding: 10px 14px; font-size: 13px; margin: 12px 0;
+  }
+  .links a {
+    display: block; padding: 10px 14px; margin: 8px 0;
+    background: var(--page); border: 1px solid var(--border); border-radius: 8px;
+    text-decoration: none; color: var(--ink); font-weight: 600; font-size: 14px;
+  }
+  .links a:hover { border-color: var(--ink-2); }
+  .links .sub { font-weight: 400; font-size: 12px; color: var(--muted); }
+  .ev-list { list-style: none; margin: 0; padding: 0; }
+  .ev.new { border: 2px solid #067506; background: #f1faf1; }
+  .ev-new { color: #067506; font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+  .ev {
+    background: var(--page); border: 1px solid var(--border); border-radius: 8px;
+    padding: 12px 14px; margin: 10px 0;
+  }
+  .ev-name { font-weight: 700; font-size: 15px; word-break: break-all; }
+  .ev-meta { font-size: 12px; color: var(--muted); margin: 2px 0 8px; }
+  .ev-meta code { font-size: 13px; color: var(--ink); }
+  .ev-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ev-actions a.btn { text-decoration: none; }
+  .btn.danger { color: var(--st-critical); border-color: var(--st-critical); }
+  .btn.danger-solid { background: var(--st-critical); border-color: var(--st-critical); color: #fff; }
+  .confirm {
+    margin-top: 10px; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--st-critical); background: #fbeeee; font-size: 13px;
+  }
+  .confirm input { font-size: 15px; max-width: 220px; }
+  .confirm .row { display: flex; gap: 6px; margin-top: 8px; }
+  .note { font-size: 12px; color: var(--ink-2); border: 1px dashed var(--muted);
+    border-radius: 8px; padding: 10px 14px; margin-top: 24px; background: var(--surface-1); }
+</style>
+</head>
+<body>
+
+<h1>RallyFlare ラリー管制</h1>
+<p class="lead">
+  ラリー主催者向けの最小セーフティトラッキング。競技者は<b>配られた参加URLを開くだけ</b>(インストール不要)、
+  主催者は1画面の管制コンソールで全車を見守れます。
+</p>
+<div class="concept">全車が今どこにいて、止まっていないか、飛ばしていないか。それだけを1画面で。</div>
+<p class="guides">使い方: <a href="guide-organizer.html">主催者向け</a> ・ <a href="guide-driver.html">参加者(競技者)向け</a></p>
+
+<div class="err" id="me-err"></div>
+
+<!-- 未設定(configured:false) -->
+<div class="panel" id="unconfigured-panel" hidden>
+  <h2>アカウント機能が未設定です</h2>
+  <p>サーバーに設定ファイル(<code>data/config.php</code>)がまだ無いため、ログインとイベント作成はできません。
+    サーバー管理者に設定を依頼してください。既存のイベントはコードと主催者キーで開けます。</p>
+</div>
+
+<!-- 初回(bootstrap): パスキーを持つ管理者がまだいない -->
+<div class="panel" id="bootstrap-panel" hidden>
+  <h2>初期設定: 管理者の登録</h2>
+  <p>管理者のパスキーがまだ登録されていません。管理者として設定されたメールアドレスに登録用の招待メールを送ります。</p>
+  <div class="links"><a href="account.html">🔑 管理者を登録する <span class="sub">(メールアドレスの入力へ)</span></a></div>
+</div>
+
+<!-- 未ログイン -->
+<div class="panel" id="login-panel" hidden>
+  <h2>主催者ログイン(パスキー)</h2>
+  <p>イベントの作成・一覧には、管理者から招待された主催者アカウントでのログインが必要です。</p>
+  <button class="btn-lg" id="btn-login">パスキーでログイン</button>
+  <div class="err" id="login-err"></div>
+</div>
+
+<!-- ログイン中 -->
+<div id="member" hidden>
+  <div class="userbar">
+    <span class="who">ログイン中: <span id="me-email"></span> <span class="muted" id="me-role"></span></span>
+    <a href="admin.html" id="admin-link" hidden>管理画面</a>
+    <a href="account.html">パスキーの管理</a>
+    <button class="btn" id="btn-logout">ログアウト</button>
+  </div>
+  <div class="err" id="logout-err"></div>
+
+  <div class="panel" id="create-panel">
+    <h2>イベントを作成</h2>
+    <label>イベント名
+      <input id="ev-name" placeholder="例: ○○ラリー 2026" maxlength="60">
+    </label>
+    <button class="btn-lg" id="btn-create">作成する</button>
+    <div class="err" id="create-err"></div>
+  </div>
+
+  <div class="panel" id="events-panel">
+    <h2 id="events-title">自分のイベント</h2>
+    <div class="keywarn">⚠ 「管制コンソール」のリンクには主催者キー(秘密)が入っています。
+      URL を知っている人は誰でも管制を開けるので、管制スタッフ以外に渡さないでください。
+      コース登録とエントリーは、パスキーでログインした本人(と管理者)だけが開けます。</div>
+    <div class="muted" id="events-empty" hidden>まだイベントがありません。</div>
+    <ul class="ev-list" id="events"></ul>
+    <div class="err" id="events-err"></div>
+  </div>
+</div>
+
+<!-- 未ログイン・未設定: コード+主催者キーで開く(管制スタッフ向け) -->
+<div class="panel" id="open-panel" hidden>
+  <h2>既存のイベントを開く(管制スタッフ)</h2>
+  <label>イベントコード<input id="op-code" placeholder="例: ABC234" autocapitalize="characters"></label>
+  <label>主催者キー<input id="op-key" autocomplete="off"></label>
+  <button class="btn-lg" id="btn-open">管制コンソールを開く</button>
+  <div class="err" id="open-err"></div>
+  <p class="muted">競技者の方は、主催者から配られた参加URL(またはQRコード)を開いてください。イベントコードだけでは参加できません。</p>
+</div>
+
+<div class="note">
+  動作要件: 競技者ページは位置情報取得のため <b>HTTPS必須</b>。走行中は画面点灯+給電を推奨。
+  圏外では端末にログを貯め、復帰時にまとめて送信します。
+  検知ルール: 停止30秒・SSエリア内の無応答120秒・SSエリア外で60km/h以上が10秒継続 など。
+</div>
+
+<script src="lib/webauthn-util.js?v=27"></script>
+<script>
+(function () {
+  "use strict";
+  const $ = function (id) { return document.getElementById(id); };
+  // API はこのページと同じ階層の api/。相対パスのままにする(サブフォルダ配置でも動くように)。
+  const API = "api/";
+  const W = RallyWebAuthn;
+
+  let me = null;   // 直近の ?a=me の結果
+
+  // GET は body なし、POST は JSON。失敗は利用者向けの文言を持つ Error にする。
+  async function api(path, body) {
+    const opt = { credentials: "same-origin" };
+    if (body !== undefined) {
+      opt.method = "POST";
+      opt.headers = { "Content-Type": "application/json" };
+      opt.body = JSON.stringify(body);
+    }
+    let res;
+    try {
+      res = await fetch(API + path, opt).then(function (r) { return r.json(); });
+    } catch (e) {
+      throw new Error("サーバーに接続できませんでした");
+    }
+    if (!res || !res.ok) {
+      const err = new Error(W.apiErrorText(res && res.error));
+      err.code = res && res.error;
+      throw err;
+    }
+    return res;
+  }
+
+  function fmtDate(ms) {
+    if (!ms) return "-";
+    const d = new Date(ms);
+    const p = function (n) { return String(n).padStart(2, "0"); };
+    return d.getFullYear() + "/" + p(d.getMonth() + 1) + "/" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  // ---- 状態の出し分け(未設定 / bootstrap / 未ログイン / ログイン中) ----
+  async function refresh() {
+    $("me-err").textContent = "";
+    try {
+      me = await api("auth.php?a=me");
+    } catch (e) {
+      me = null;
+      $("me-err").textContent = "ログイン状態を確認できませんでした: " + e.message;
+    }
+    const configured = !!(me && me.configured);
+    const user = me && me.user;
+    $("unconfigured-panel").hidden = !me || configured;
+    $("bootstrap-panel").hidden = !(configured && me.bootstrap && !user);
+    $("login-panel").hidden = !(configured && !me.bootstrap && !user);
+    $("member").hidden = !user;
+    $("open-panel").hidden = !!user;
+    if (user) {
+      $("me-email").textContent = user.email;
+      $("me-role").textContent = user.role === "admin" ? "(管理者)" : "(主催者)";
+      $("admin-link").hidden = user.role !== "admin";
+      $("events-title").textContent = user.role === "admin" ? "全イベント(管理者)" : "自分のイベント";
+      await loadEvents();
+    }
+    return me;
+  }
+
+  // ---- ログイン / ログアウト ----
+  async function login() {
+    if (typeof PublicKeyCredential === "undefined" || !navigator.credentials) throw new Error(W.MSG.unsupported);
+    const opt = await api("auth.php?a=login-options", {});
+    let cred;
+    try {
+      cred = await navigator.credentials.get({ publicKey: W.requestOptions(opt.publicKey) });
+    } catch (e) {
+      throw new Error(W.describeError(e));
+    }
+    if (!cred) throw new Error(W.MSG.badCredential);
+    const res = await api("auth.php?a=login-finish", { challengeId: opt.challengeId, credential: W.loginCredential(cred) });
+    await refresh();
+    return res.user;
+  }
+
+  async function logout() {
+    await api("auth.php?a=logout", {});
+    await refresh();
+  }
+
+  $("btn-login").addEventListener("click", async function () {
+    $("login-err").textContent = "";
+    this.disabled = true;
+    try { await login(); } catch (e) { $("login-err").textContent = e.message; }
+    this.disabled = false;
+  });
+
+  $("btn-logout").addEventListener("click", async function () {
+    $("logout-err").textContent = "";
+    try { await logout(); } catch (e) { $("logout-err").textContent = e.message; }
+  });
+
+  // ---- イベント作成 ----
+  async function createEvent(name) {
+    return api("event.php", { name: name });
+  }
+
+  function consoleUrl(code, key) { return "console.html?event=" + encodeURIComponent(code) + "&key=" + encodeURIComponent(key); }
+  function setupUrl(code) { return "course-setup.html?event=" + encodeURIComponent(code); } // コース登録はログインで開く(キー不要)
+  function entriesUrl(code) { return "entries.html?event=" + encodeURIComponent(code); }
+
+  $("btn-create").addEventListener("click", async function () {
+    $("create-err").textContent = "";
+    const name = $("ev-name").value.trim();
+    if (!name) { $("create-err").textContent = "イベント名を入力してください"; return; }
+    this.disabled = true;
+    try {
+      const res = await createEvent(name);
+      $("ev-name").value = "";
+      // 作成したイベントは下の一覧に出る(管制・コース登録・エントリーへのリンクは一覧の行にある)。その行を目立たせて見せる
+      justCreated = res.code;
+      await loadEvents();
+      const li = document.querySelector("#events li.ev.new");
+      if (li) li.scrollIntoView({ behavior: "smooth", block: "center" });
+    } catch (e) {
+      $("create-err").textContent = e.message;
+    }
+    this.disabled = false;
+  });
+
+  // ---- 自分のイベント一覧(admin は全件) ----
+  let justCreated = null; // 直前に作成したイベントのコード(一覧で「作成しました」を付ける。ページを開き直すと消える)
+  async function loadEvents() {
+    $("events-err").textContent = "";
+    let res;
+    try {
+      res = await api("event.php?mine=1");
+    } catch (e) {
+      $("events-err").textContent = "一覧を読み込めませんでした: " + e.message;
+      return null;
+    }
+    renderEvents(res.events || []);
+    return res.events;
+  }
+
+  // 利用者由来の文字列(イベント名・メール)は textContent でだけ入れる
+  function renderEvents(events) {
+    const ul = $("events");
+    ul.textContent = "";
+    $("events-empty").hidden = events.length > 0;
+    events.slice().sort(function (a, b) { return (b.created || 0) - (a.created || 0); }).forEach(function (ev) {
+      const li = el("li", "ev");
+      if (ev.code === justCreated) {
+        li.classList.add("new");
+        li.appendChild(el("div", "ev-new", "✅ 作成しました。続けて コース登録 と エントリー を行ってください。"));
+      }
+      li.appendChild(el("div", "ev-name", ev.name || "(名称なし)"));
+      const meta = el("div", "ev-meta");
+      meta.appendChild(document.createTextNode("コード "));
+      meta.appendChild(el("code", "", ev.code));
+      let s = " ・ 作成 " + fmtDate(ev.created) +
+        " ・ エントリー " + (ev.entries || 0) + "台" +
+        " ・ 受信 " + (ev.cars || 0) + "台" +
+        " ・ コース" + (ev.hasTrack ? "登録済み" : "未登録");
+      if (ev.owner) s += " ・ 所有者 " + ev.owner;
+      meta.appendChild(document.createTextNode(s));
+      li.appendChild(meta);
+
+      const act = el("div", "ev-actions");
+      const links = [
+        ["管制コンソール", consoleUrl(ev.code, ev.orgKey)],
+        ["コース登録", setupUrl(ev.code, ev.orgKey)],
+        ["エントリー", entriesUrl(ev.code)],
+      ];
+      links.forEach(function (l) {
+        const a = el("a", "btn", l[0]);
+        a.href = l[1];
+        act.appendChild(a);
+      });
+      const del = el("button", "btn danger", "削除");
+      del.type = "button";
+      del.addEventListener("click", function () { openDeleteConfirm(li, ev); });
+      act.appendChild(del);
+      li.appendChild(act);
+      ul.appendChild(li);
+    });
+  }
+
+  // 削除は画面内で確認する(イベントコードの入力が一致したときだけ実行できる)
+  function openDeleteConfirm(li, ev) {
+    if (li.querySelector(".confirm")) return;
+    const box = el("div", "confirm");
+    box.appendChild(el("div", "", "「" + (ev.name || ev.code) + "」を削除します。位置データ・コース・エントリーもすべて消え、元に戻せません。"));
+    const lab = el("label", "", "確認のためイベントコード(" + ev.code + ")を入力");
+    const input = el("input");
+    input.autocomplete = "off";
+    input.setAttribute("autocapitalize", "characters");
+    lab.appendChild(input);
+    box.appendChild(lab);
+    const row = el("div", "row");
+    const ok = el("button", "btn danger-solid", "削除する");
+    ok.type = "button";
+    ok.disabled = true;
+    const cancel = el("button", "btn", "やめる");
+    cancel.type = "button";
+    row.appendChild(ok);
+    row.appendChild(cancel);
+    box.appendChild(row);
+    const err = el("div", "err");
+    box.appendChild(err);
+    li.appendChild(box);
+    input.focus();
+
+    input.addEventListener("input", function () {
+      ok.disabled = input.value.trim().toUpperCase() !== String(ev.code).toUpperCase();
+    });
+    cancel.addEventListener("click", function () { box.remove(); });
+    ok.addEventListener("click", async function () {
+      ok.disabled = true;
+      err.textContent = "";
+      try {
+        await deleteEvent(ev.code);
+      } catch (e) {
+        err.textContent = e.message;
+        ok.disabled = false;
+      }
+    });
+  }
+
+  async function deleteEvent(code) {
+    await api("event.php?a=delete", { event: code });
+    await loadEvents();
+  }
+
+  // ---- 既存のイベントを開く(コード+主催者キー → 管制コンソール) ----
+  $("btn-open").addEventListener("click", async function () {
+    $("open-err").textContent = "";
+    const code = $("op-code").value.trim().toUpperCase();
+    const key = $("op-key").value.trim();
+    if (!/^[A-Z0-9]{4,12}$/.test(code)) { $("open-err").textContent = "イベントコードを確認してください"; return; }
+    if (!key) { $("open-err").textContent = "主催者キーを入力してください"; return; }
+    try {
+      const res = await fetch(API + "event.php?event=" + encodeURIComponent(code)).then(function (r) { return r.json(); });
+      if (!res.ok) throw new Error("イベントが見つかりません");
+      location.href = consoleUrl(code, key);
+    } catch (e) {
+      $("open-err").textContent = e.message;
+    }
+  });
+
+  refresh();
+
+  // PWA
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(function () { /* http 配信時などは黙って続行 */ });
+  }
+
+  // Playwright / 手動検証フック
+  window.__rallyIndex = {
+    createEvent: createEvent,
+    refresh: refresh,
+    me: function () { return me; },
+    login: login,
+    logout: logout,
+    loadEvents: loadEvents,
+    deleteEvent: deleteEvent,
+  };
+})();
+</script>
+</body>
+</html>

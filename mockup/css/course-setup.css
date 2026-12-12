@@ -1,0 +1,189 @@
+/* course-setup.css — コース登録画面(主催者・事前準備) */
+
+html, body { height: 100%; overflow: hidden; }
+
+#topbar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  height: 52px;
+  padding: 0 12px;
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--hairline);
+}
+.brand { display: flex; align-items: baseline; gap: 6px; }
+.brand-mark { font-weight: 800; font-size: 17px; }
+.brand-sub { font-size: 13px; color: var(--ink-2); }
+
+.steps { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); }
+.step { padding: 3px 10px; border-radius: 999px; background: var(--page); border: 1px solid var(--border); }
+.step.done { color: var(--ink-2); }
+.step.done::before { content: "✓ "; color: var(--st-good); font-weight: 700; }
+.step.now { color: var(--ink); font-weight: 700; border-color: var(--ink-2); }
+.step-arrow { color: var(--muted); }
+
+.demo-controls {
+  margin-left: auto;
+  padding: 4px 10px;
+  border: 1px dashed var(--muted);
+  border-radius: var(--radius);
+  background: var(--page);
+}
+.demo-tag { font-size: 11px; color: var(--muted); }
+
+main {
+  display: grid;
+  grid-template-columns: 1fr 440px;
+  height: calc(100% - 52px);
+}
+#map { height: 100%; background: #e8e6df; cursor: crosshair; }
+
+#side {
+  display: flex;
+  flex-direction: column;
+  border-left: 1px solid var(--hairline);
+  background: var(--surface-1);
+  overflow-y: auto;
+}
+#side h2 { font-size: 13px; color: var(--ink-2); padding: 10px 12px 4px; }
+
+#howto {
+  font-size: 12.5px;
+  color: var(--ink-2);
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--hairline);
+  background: #f4f8fd;
+  line-height: 1.7;
+}
+.chip-s, .chip-f {
+  display: inline-flex;
+  width: 17px; height: 17px;
+  border-radius: 4px;
+  background: #b34a1a;
+  color: #fff;
+  font: 700 11px/17px var(--font);
+  justify-content: center;
+  vertical-align: -3px;
+}
+
+/* ---- 区間リスト ---- */
+#sections { padding: 0 10px; }
+.sec-row {
+  display: grid;
+  grid-template-columns: 14px 1fr auto;
+  gap: 4px 10px;
+  align-items: center;
+  padding: 8px 10px;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--page);
+}
+.sec-row .bar { width: 6px; height: 34px; border-radius: 3px; }
+.sec-row.liaison .bar { background: var(--course-liaison); }
+.sec-row.special .bar { background: var(--course-ss); }
+.sec-main { display: flex; flex-direction: column; }
+.sec-name { font-weight: 700; font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
+.sec-kind {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: #fff;
+}
+.sec-row.liaison .sec-kind { background: var(--course-liaison); }
+.sec-row.special .sec-kind { background: var(--course-ss); }
+.sec-len { font-size: 11.5px; color: var(--muted); }
+.sec-attr { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--ink-2); }
+.sec-attr input[type="number"] {
+  width: 58px;
+  font: 600 13px var(--font);
+  padding: 3px 6px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  text-align: right;
+}
+.sec-attr input[type="text"] {
+  width: 130px;
+  font: 600 13px var(--font);
+  padding: 3px 8px;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+}
+.sec-warn {
+  font-size: 12px;
+  color: #8a6100;
+  background: #fdf3d7;
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+}
+
+.sec-actions { display: flex; gap: 8px; padding: 4px 12px 12px; flex-wrap: wrap; }
+.btn.primary { background: #1c5cab; color: #fff; border-color: #1c5cab; }
+
+/* ---- JSON出力 ---- */
+#output-wrap { border-top: 1px solid var(--hairline); }
+#validate-line { font-size: 12.5px; padding: 2px 12px 6px; font-weight: 600; }
+#validate-line.ok { color: #067506; }
+#validate-line.ng { color: #8a6100; }
+#json-preview {
+  margin: 0 12px 8px;
+  padding: 10px;
+  background: #f1f0ec;
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+  overflow-x: auto;
+  max-height: 220px;
+  overflow-y: auto;
+}
+#json-full {
+  margin: 0 12px 12px;
+  width: calc(100% - 24px);
+  height: 160px;
+  font: 11px/1.4 Consolas, monospace;
+  border: 1px solid var(--hairline);
+  border-radius: 6px;
+  padding: 8px;
+}
+#json-full[hidden] { display: none; }
+
+/* ---- 地図上の要素 ---- */
+.split-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px !important;
+  height: 22px !important;
+  border-radius: 5px;
+  background: #b34a1a;
+  color: #fff;
+  font: 800 12px/1 var(--font);
+  border: 2px solid #fff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  cursor: grab;
+}
+.trace-label {
+  background: none !important;
+  border: none !important;
+  box-shadow: none !important;
+  font: 700 11px/1.2 var(--font);
+  color: var(--ink);
+  text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff;
+  white-space: nowrap;
+}
+
+#toast {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
+  padding: 9px 18px;
+  border-radius: 999px;
+  z-index: 2000;
+}
+#toast[hidden] { display: none; }

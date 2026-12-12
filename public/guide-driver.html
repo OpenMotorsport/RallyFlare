@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1c5cab">
+<title>競技者向けの使い方 — RallyFlare</title>
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="stylesheet" href="css/base.css?v=27">
+<style>
+  /* guide-driver.html — 競技者(ドライバー/コ・ドライバー)向けの使い方説明。
+   * スマホ縦(390px)で読むのが主。PC では中央寄せの最大幅。JS なし。
+   * 図はすべてインライン SVG。表示の設計制約(docs/design-constraints.md)に従い、地図・走行ルート・軌跡は描かない。 */
+  body { font-size: 17px; line-height: 1.75; background: var(--page); }
+  .wrap { max-width: 680px; margin: 0 auto; padding: 0 18px 48px; background: var(--surface-1); min-height: 100vh; }
+  header.top { padding: 28px 0 12px; text-align: center; }
+  .brand { font-size: 15px; font-weight: 800; color: #1c5cab; letter-spacing: 1px; }
+  h1 { font-size: 26px; font-weight: 800; line-height: 1.35; margin: 6px 0 8px; }
+  .lead { font-size: 16px; color: var(--ink-2); margin: 0; }
+  h2 {
+    font-size: 22px; font-weight: 800; line-height: 1.4;
+    margin: 44px 0 14px; padding-top: 14px; border-top: 3px solid var(--ink);
+    display: flex; align-items: baseline; gap: 10px;
+  }
+  h2 .num {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 32px; height: 32px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 17px;
+  }
+  h3 { font-size: 18px; font-weight: 800; margin: 26px 0 8px; }
+  p { margin: 0 0 12px; }
+  ul, ol { margin: 0 0 12px; padding-left: 1.3em; }
+  li { margin: 4px 0; }
+  strong { font-weight: 800; }
+  .q { font-weight: 700; background: #f1f0ec; border-radius: 4px; padding: 0 5px; white-space: normal; }
+
+  nav.toc { background: var(--page); border: 1px solid var(--hairline); border-radius: 12px; padding: 14px 18px; margin: 16px 0 8px; }
+  nav.toc .t { font-size: 14px; font-weight: 700; color: var(--ink-2); margin-bottom: 4px; }
+  nav.toc ol { margin: 0; padding-left: 1.4em; }
+  nav.toc li { margin: 6px 0; }
+  nav.toc a { text-decoration: none; font-weight: 600; }
+
+  figure { margin: 14px 0 18px; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 14px; color: var(--ink-2); margin-top: 6px; }
+  .phone-fig svg { max-width: 300px; margin: 0 auto; }
+
+  .box { border-radius: 12px; padding: 14px 16px; margin: 14px 0; border: 1.5px solid var(--hairline); background: var(--page); }
+  .box.warn { border-color: var(--st-warn); background: #fffaf0; }
+  .box.crit { border-color: var(--st-critical); background: #fdf3f3; }
+  .box.good { border-color: var(--st-good); background: #f2fbf2; }
+  .box .h { font-weight: 800; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+  .box p:last-child, .box ul:last-child { margin-bottom: 0; }
+  .mk { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 14px; font-weight: 900; line-height: 1; }
+  .mk.warn { background: #8a6100; }
+  .mk.crit { background: var(--st-critical); }
+  .mk.good { background: #067506; }
+
+  /* 模式図の番号の凡例(SVG 内の文字は折り返さないので、説明は HTML に置く) */
+  .legend { list-style: none; padding: 0; margin: 8px 0 16px; }
+  .legend li { display: flex; gap: 10px; align-items: flex-start; margin: 10px 0; }
+  .legend .n {
+    flex: none; width: 26px; height: 26px; border-radius: 50%; background: #1c5cab; color: #fff;
+    font-size: 14px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; margin-top: 2px;
+  }
+
+  /* 実画面の部品の見本(driver.html と同じ見た目) */
+  .chip { display: inline-block; font-size: 15px; padding: 4px 14px; border-radius: 999px; background: #e8f1fc; color: #1c5cab; }
+  .chip.ss { background: #fdece3; color: #b34a1a; }
+  .warn1 { display: inline-block; font-size: 15px; font-weight: 800; padding: 4px 14px; border-radius: 10px; background: #fdf3d7; color: #8a6100; }
+  .warn2 { display: inline-block; font-size: 15px; font-weight: 800; padding: 4px 14px; border-radius: 10px; background: var(--st-critical); color: #fff; }
+  .banner { display: block; background: #fdf1f1; color: #b3261e; border-bottom: 2px solid #b3261e; padding: 8px 12px; font-weight: 700; text-align: center; border-radius: 6px 6px 0 0; }
+
+  table.t { width: 100%; border-collapse: collapse; font-size: 15px; margin: 8px 0 16px; }
+  table.t th, table.t td { border-bottom: 1px solid var(--hairline); padding: 8px 6px; text-align: left; vertical-align: top; }
+  table.t th { font-size: 13px; color: var(--ink-2); font-weight: 700; }
+
+  dl.faq dt { font-weight: 800; margin-top: 18px; }
+  dl.faq dd { margin: 4px 0 0; }
+
+  .foot { margin-top: 48px; padding-top: 14px; border-top: 1px solid var(--hairline); font-size: 13px; color: var(--muted); }
+  .foot a { color: var(--ink-2); }
+
+  @media (min-width: 700px) {
+    body { font-size: 16px; }
+    .wrap { box-shadow: 0 0 24px rgba(0, 0, 0, 0.08); padding: 0 32px 56px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <div class="brand">RallyFlare</div>
+  <h1>競技者向けの使い方</h1>
+  <p class="lead">ドライバー/コ・ドライバーの方へ。<br>参加URL(QR)を受け取ってから競技後までの手順です。</p>
+</header>
+
+<figure>
+  <svg viewBox="0 0 400 120" role="img" aria-labelledby="flow-t">
+    <title id="flow-t">全体の流れ: 1 QRを開く、2 送信を開始、3 走行中は画面を点けたまま、4 競技後にページを閉じる</title>
+    <g font-family="system-ui, sans-serif" text-anchor="middle">
+      <!-- 矢印 -->
+      <g stroke="#898781" stroke-width="3" fill="none">
+        <path d="M78 46 H112"/><path d="M178 46 H212"/><path d="M278 46 H312"/>
+      </g>
+      <g fill="#898781"><path d="M112 40 L120 46 L112 52Z"/><path d="M212 40 L220 46 L212 52Z"/><path d="M312 40 L320 46 L312 52Z"/></g>
+      <!-- 1 QR -->
+      <rect x="18" y="16" width="60" height="60" rx="10" fill="#fff" stroke="#0b0b0b" stroke-width="2.5"/>
+      <g fill="#0b0b0b">
+        <rect x="27" y="25" width="16" height="16"/><rect x="53" y="25" width="16" height="16"/><rect x="27" y="51" width="16" height="16"/>
+        <rect x="31" y="29" width="8" height="8" fill="#fff"/><rect x="57" y="29" width="8" height="8" fill="#fff"/><rect x="31" y="55" width="8" height="8" fill="#fff"/>
+        <rect x="53" y="51" width="6" height="6"/><rect x="62" y="58" width="7" height="9"/><rect x="47" y="45" width="4" height="4"/>
+      </g>
+      <text x="48" y="100" font-size="15" font-weight="700">QRを開く</text>
+      <!-- 2 開始 -->
+      <rect x="128" y="16" width="44" height="64" rx="8" fill="#fff" stroke="#0b0b0b" stroke-width="2.5"/>
+      <rect x="134" y="54" width="32" height="14" rx="4" fill="#1c5cab"/>
+      <rect x="134" y="26" width="32" height="5" rx="2" fill="#e1e0d9"/><rect x="134" y="35" width="32" height="5" rx="2" fill="#e1e0d9"/><rect x="134" y="44" width="22" height="5" rx="2" fill="#e1e0d9"/>
+      <text x="150" y="100" font-size="15" font-weight="700">送信を開始</text>
+      <!-- 3 走行 -->
+      <rect x="228" y="16" width="44" height="64" rx="8" fill="#fff" stroke="#0b0b0b" stroke-width="2.5"/>
+      <text x="250" y="52" font-size="20" font-weight="800">72</text>
+      <rect x="233" y="60" width="20" height="12" rx="3" fill="#d03b3b"/><rect x="255" y="60" width="13" height="12" rx="3" fill="#fff" stroke="#0ca30c" stroke-width="2"/>
+      <text x="250" y="100" font-size="15" font-weight="700">走行</text>
+      <!-- 4 閉じる -->
+      <rect x="328" y="16" width="44" height="64" rx="8" fill="#fff" stroke="#0b0b0b" stroke-width="2.5"/>
+      <path d="M340 38 L360 58 M360 38 L340 58" stroke="#0b0b0b" stroke-width="4" stroke-linecap="round"/>
+      <text x="350" y="100" font-size="15" font-weight="700">競技後に閉じる</text>
+    </g>
+  </svg>
+</figure>
+
+<nav class="toc" aria-label="目次">
+  <div class="t">目次</div>
+  <ol>
+    <li><a href="#about">これは何か</a></li>
+    <li><a href="#prep">事前準備</a></li>
+    <li><a href="#start">スタート前(送信を開始する)</a></li>
+    <li><a href="#screen">画面の見方</a></li>
+    <li><a href="#run">走行中</a></li>
+    <li><a href="#help">困ったとき(SOS・OK・停止)</a></li>
+    <li><a href="#trouble">よくあるトラブル</a></li>
+    <li><a href="#after">競技後</a></li>
+  </ol>
+</nav>
+
+<!-- ============================================================ -->
+<h2 id="about"><span class="num">1</span>これは何か</h2>
+<p>スマホの位置と速度を、主催者の管制(ラリーコントロール)へ送るためのページです。<strong>アプリのインストールは不要</strong>で、ブラウザで開くだけで使えます。</p>
+<p>管制は送られた位置をもとに、次のようなことを見守ります。</p>
+<ul>
+  <li>SS で止まったままの車がないか</li>
+  <li>SOS が押されていないか</li>
+  <li>SSエリアの外(一般道)で速度を出しすぎていないか</li>
+  <li>電波が届かなくなっていないか</li>
+</ul>
+<p>位置を見られるのは<strong>主催者の管制だけ</strong>です。観客向けの公開や中継のためのものではありません。</p>
+
+<!-- ============================================================ -->
+<h2 id="prep"><span class="num">2</span>事前準備</h2>
+
+<h3>参加URL(QR)を受け取る</h3>
+<p>主催者から、ゼッケンごとの<strong>参加URL</strong>(QRコード)が配られます。</p>
+<div class="box warn">
+  <div class="h"><span class="mk warn" aria-hidden="true">!</span>参加URLは自分のゼッケン専用です</div>
+  <ul>
+    <li>URLを知っている人は、そのゼッケンとして位置や SOS を送れてしまいます。<strong>他人に渡したり、SNS に載せたりしないでください。</strong></li>
+    <li>紛失した・漏れたかもしれないときは、主催者に伝えてください。URLを作り直してもらえます(古いURLは使えなくなります)。</li>
+    <li>ゼッケンやイベント名を手で入力して参加する方法はありません。必ず配られたURL(QR)から開きます。</li>
+  </ul>
+</div>
+
+<h3>URLはすぐ開けるように残しておく</h3>
+<p>QRの紙をなくさないようにするか、URLをブックマークしておいてください。ページを閉じたあと、もう一度開くときに使います。</p>
+<p>ホーム画面に追加したアイコンから開くと、参加URLではなくトップページが開くことがあります。<strong>開くときは参加URL(QR・ブックマーク)から</strong>にしてください。</p>
+
+<h3>車に用意するもの</h3>
+<figure>
+  <svg viewBox="0 0 400 150" role="img" aria-labelledby="gear-t">
+    <title id="gear-t">用意するもの: 車載ホルダー、充電ケーブル(給電)、通信できるスマホ</title>
+    <g font-family="system-ui, sans-serif" text-anchor="middle">
+      <!-- ホルダー -->
+      <rect x="20" y="10" width="110" height="100" rx="14" fill="#f9f9f7" stroke="#e1e0d9"/>
+      <rect x="58" y="24" width="34" height="56" rx="6" fill="#fff" stroke="#0b0b0b" stroke-width="2.5"/>
+      <path d="M50 34 V70 M100 34 V70" stroke="#52514e" stroke-width="5" stroke-linecap="round"/>
+      <path d="M75 80 V96 M62 98 H88" stroke="#52514e" stroke-width="5" stroke-linecap="round"/>
+      <text x="75" y="134" font-size="15" font-weight="700">車載ホルダー</text>
+      <!-- ケーブル -->
+      <rect x="145" y="10" width="110" height="100" rx="14" fill="#f9f9f7" stroke="#e1e0d9"/>
+      <rect x="160" y="40" width="26" height="40" rx="5" fill="#fff" stroke="#0b0b0b" stroke-width="2.5"/>
+      <rect x="166" y="46" width="14" height="22" rx="2" fill="#0ca30c"/>
+      <path d="M186 60 C206 60 206 40 222 40 H236" stroke="#0b0b0b" stroke-width="3" fill="none"/>
+      <rect x="234" y="34" width="10" height="12" rx="2" fill="#0b0b0b"/>
+      <path d="M217 62 L209 76 H217 L211 90 L227 70 H218 L224 62Z" fill="#fab219" stroke="#8a6100" stroke-width="1"/>
+      <text x="200" y="134" font-size="15" font-weight="700">充電ケーブル</text>
+      <!-- 電波 -->
+      <rect x="270" y="10" width="110" height="100" rx="14" fill="#f9f9f7" stroke="#e1e0d9"/>
+      <rect x="302" y="30" width="30" height="52" rx="6" fill="#fff" stroke="#0b0b0b" stroke-width="2.5"/>
+      <g fill="#1c5cab"><rect x="340" y="66" width="6" height="12"/><rect x="349" y="56" width="6" height="22"/><rect x="358" y="46" width="6" height="32"/></g>
+      <text x="325" y="134" font-size="15" font-weight="700">通信できるスマホ</text>
+    </g>
+  </svg>
+</figure>
+<ul>
+  <li><strong>車載ホルダー</strong>: 画面が点いたままでも走行の邪魔にならない位置に固定します。</li>
+  <li><strong>充電ケーブル</strong>: 画面を点けたまま GPS と通信を続けるので、電池の減りが早くなります。<strong>給電しながら</strong>使ってください。</li>
+  <li><strong>通信</strong>: 通信量の目安は1日あたり約100MBです。</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="start"><span class="num">3</span>スタート前(送信を開始する)</h2>
+
+<ol>
+  <li>参加URL(QR)を開きます。</li>
+  <li>最初の画面で、<strong>イベントコード・ゼッケン・参加URL</strong>の欄を確かめます。ゼッケンが自分のものか見てください。参加URLの欄は <span class="q">参加トークンあり</span> と出ていれば大丈夫です。</li>
+  <li>説明の3項目(位置・速度の送信、画面の点灯、圏外のときの記録)を読み、<span class="q">同意して送信を開始</span> を押します。</li>
+  <li>ブラウザから<strong>位置情報の使用を許可するか</strong>聞かれたら、<strong>許可</strong>します。</li>
+  <li>走行画面に変わり、<span class="q">#ゼッケン の送信を開始しました</span> と出たら開始です。</li>
+</ol>
+<p>空の見える場所なら、数秒で位置が取れて速度の数字が出ます。それまでは <span class="q">GPSを取得しています… 空の見える場所では数秒で始まります</span> と表示されます。</p>
+<div class="box">
+  <div class="h">送信を止めるボタンはありません</div>
+  <p>送信は<strong>このページを閉じるまで</strong>続きます。止めるときはページを閉じます(<a href="#after">8. 競技後</a>)。</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="screen"><span class="num">4</span>画面の見方</h2>
+<figure class="phone-fig">
+  <svg viewBox="0 0 300 560" role="img" aria-labelledby="phone-t">
+    <title id="phone-t">走行画面の模式図。番号1 送信状態、2 最終送信と未送信、3 GPS精度、4 画面点灯の状態、5 エリア表示、6 速度と速度警告、7 SOSボタン、8 OKボタン</title>
+    <g font-family="system-ui, sans-serif">
+      <rect x="20" y="6" width="260" height="548" rx="30" fill="#2b2b2b"/>
+      <rect x="30" y="18" width="240" height="524" rx="22" fill="#fcfcfb"/>
+      <!-- 送信状態の行 -->
+      <circle cx="48" cy="48" r="5" fill="#0ca30c"/>
+      <text x="58" y="53" font-size="13" font-weight="700" fill="#067506">送信中</text>
+      <text x="110" y="53" font-size="11.5" fill="#898781">最終送信 3秒前</text>
+      <text x="262" y="53" font-size="11.5" fill="#898781" text-anchor="end">GPS ±8m</text>
+      <line x1="30" y1="66" x2="270" y2="66" stroke="#e1e0d9"/>
+      <!-- 2行目 -->
+      <text x="40" y="84" font-size="11.5" fill="#52514e">#7 @ ○○ラリー</text>
+      <text x="262" y="84" font-size="11.5" fill="#52514e" text-anchor="end">🔆 画面点灯を維持</text>
+      <line x1="30" y1="96" x2="270" y2="96" stroke="#e1e0d9"/>
+      <!-- エリアチップ -->
+      <rect x="62" y="112" width="176" height="28" rx="14" fill="#e8f1fc"/>
+      <text x="150" y="131" font-size="12" fill="#1c5cab" text-anchor="middle">SSエリア外 · 60 km/h 以上は管制に記録</text>
+      <!-- 速度 -->
+      <text x="150" y="238" font-size="92" font-weight="800" fill="#0b0b0b" text-anchor="middle">48</text>
+      <text x="150" y="262" font-size="14" fill="#898781" text-anchor="middle">km/h</text>
+      <!-- 警告の場所(点線) -->
+      <rect x="80" y="274" width="140" height="30" rx="8" fill="none" stroke="#898781" stroke-dasharray="4 3"/>
+      <text x="150" y="294" font-size="11.5" fill="#898781" text-anchor="middle">(警告はここに出ます)</text>
+      <!-- ボタン -->
+      <rect x="44" y="390" width="124" height="86" rx="12" fill="#d03b3b"/>
+      <text x="106" y="443" font-size="26" font-weight="800" fill="#fff" text-anchor="middle" letter-spacing="3">SOS</text>
+      <rect x="178" y="390" width="80" height="86" rx="12" fill="#fff" stroke="#0ca30c" stroke-width="2.5"/>
+      <text x="218" y="441" font-size="22" font-weight="800" fill="#067506" text-anchor="middle">OK</text>
+      <text x="150" y="498" font-size="10" fill="#898781" text-anchor="middle">SOS: 緊急時(要救助)/ OK: 停車したが乗員は無事</text>
+      <rect x="44" y="510" width="212" height="20" rx="5" fill="none" stroke="#898781" stroke-dasharray="3 2"/>
+      <text x="150" y="524" font-size="9.5" fill="#898781" text-anchor="middle">終了するにはこのページを閉じてください</text>
+      <!-- 番号 -->
+      <g font-size="13" font-weight="800" text-anchor="middle" fill="#fff">
+        <circle cx="12" cy="48" r="11" fill="#1c5cab"/><text x="12" y="53">1</text>
+        <circle cx="128" cy="34" r="11" fill="#1c5cab"/><text x="128" y="39">2</text>
+        <circle cx="288" cy="48" r="11" fill="#1c5cab"/><text x="288" y="53">3</text>
+        <circle cx="288" cy="80" r="11" fill="#1c5cab"/><text x="288" y="85">4</text>
+        <circle cx="288" cy="126" r="11" fill="#1c5cab"/><text x="288" y="131">5</text>
+        <circle cx="288" cy="220" r="11" fill="#1c5cab"/><text x="288" y="225">6</text>
+        <circle cx="12" cy="433" r="11" fill="#1c5cab"/><text x="12" y="438">7</text>
+        <circle cx="288" cy="433" r="11" fill="#1c5cab"/><text x="288" y="438">8</text>
+      </g>
+      <g stroke="#1c5cab" stroke-width="1.5">
+        <path d="M23 48 H40"/><path d="M277 48 H266"/><path d="M277 80 H266"/><path d="M277 126 H240"/>
+        <path d="M277 220 H210"/><path d="M23 433 H44"/><path d="M277 433 H258"/>
+      </g>
+    </g>
+  </svg>
+  <figcaption>走行画面の模式図(数字・イベント名は例)。地図はありません。</figcaption>
+</figure>
+<ol class="legend">
+  <li><span class="n">1</span><div><strong>送信状態</strong>: <span class="q">送信中</span> なら正常です。圏外などで送れないと <span class="q">送信待機</span>、参加URLが無効になると <span class="q">送信停止</span> になります。</div></li>
+  <li><span class="n">2</span><div><strong>最終送信</strong>: <span class="q">最終送信 ○秒前</span>。まだ一度も送れていないときは <span class="q">未送信</span>。送れずにたまった位置があると、2行目に <span class="q">未送信 ○点</span> と出ます。</div></li>
+  <li><span class="n">3</span><div><strong>GPS の精度</strong>: <span class="q">GPS ±○m</span>。数字が小さいほど正確です。</div></li>
+  <li><span class="n">4</span><div><strong>画面点灯</strong>: <span class="q">🔆 画面点灯を維持</span> ならページが画面を点けたままにしています。<span class="q">⚠ 画面を消さないでください</span> のときは、スマホの自動ロックを長くするなどして、画面が消えないようにしてください。</div></li>
+  <li><span class="n">5</span><div><strong>エリア表示</strong>: いまSSエリアの中か外かを表示します(下の表)。</div></li>
+  <li><span class="n">6</span><div><strong>速度</strong>(km/h)と、その下に<strong>速度警告・停止の表示</strong>が出ます(<a href="#run">5. 走行中</a>)。</div></li>
+  <li><span class="n">7</span><div><strong>SOS</strong>: 緊急時(要救助)。長押しで発報します(<a href="#help">6. 困ったとき</a>)。</div></li>
+  <li><span class="n">8</span><div><strong>OK</strong>: 停車したが乗員は無事、を伝えます。</div></li>
+</ol>
+
+<h3>エリア表示(5)</h3>
+<table class="t">
+  <tr><th>表示</th><th>意味</th></tr>
+  <tr><td><span class="chip ss">SS1 · SSエリア内</span></td><td>SSエリアの中です(名前は主催者が付けたもの)。速度警告は出ません。</td></tr>
+  <tr><td><span class="chip">SSエリア外 · 60 km/h 以上は管制に記録</span></td><td>SSエリアの外(一般道など)です。速度が見守られます。</td></tr>
+  <tr><td><span class="chip">コース未登録(位置は送信されています)</span></td><td>主催者がSSエリアを登録していません。位置は送られています。速度警告は出ません。</td></tr>
+  <tr><td><span class="chip">エリア判定待ち</span></td><td>まだ位置が取れていません。</td></tr>
+</table>
+<p>SSエリアは道路に沿った線ではなく、SSのまわりを<strong>おおまかに囲んだ範囲</strong>です。SSの手前の一般道の一部が「SSエリア内」と表示されることがあります。</p>
+
+<!-- ============================================================ -->
+<h2 id="run"><span class="num">5</span>走行中</h2>
+
+<h3>3つの心得</h3>
+<figure>
+  <svg viewBox="0 0 400 170" role="img" aria-labelledby="rule-t">
+    <title id="rule-t">走行中の3つの心得: 画面を点けたまま、給電したまま、このページを前面に</title>
+    <g font-family="system-ui, sans-serif" text-anchor="middle">
+      <!-- 点灯 -->
+      <rect x="8" y="8" width="122" height="154" rx="14" fill="#f9f9f7" stroke="#e1e0d9"/>
+      <rect x="51" y="28" width="36" height="62" rx="6" fill="#fff6d6" stroke="#0b0b0b" stroke-width="2.5"/>
+      <g stroke="#fab219" stroke-width="3.5" stroke-linecap="round">
+        <path d="M69 16 V22"/><path d="M38 40 L44 44"/><path d="M100 40 L94 44"/><path d="M36 70 H43"/><path d="M102 70 H95"/>
+      </g>
+      <circle cx="69" cy="58" r="10" fill="#fab219"/>
+      <text x="69" y="120" font-size="16" font-weight="800">画面を</text>
+      <text x="69" y="142" font-size="16" font-weight="800">点けたまま</text>
+      <!-- 給電 -->
+      <rect x="139" y="8" width="122" height="154" rx="14" fill="#f9f9f7" stroke="#e1e0d9"/>
+      <rect x="182" y="28" width="36" height="62" rx="6" fill="#fff" stroke="#0b0b0b" stroke-width="2.5"/>
+      <rect x="189" y="40" width="22" height="40" rx="3" fill="#0ca30c"/>
+      <path d="M203 44 L194 61 H201 L196 76 L208 57 H201 L206 44Z" fill="#fff"/>
+      <path d="M200 90 V104" stroke="#0b0b0b" stroke-width="3"/>
+      <text x="200" y="120" font-size="16" font-weight="800">給電</text>
+      <text x="200" y="142" font-size="16" font-weight="800">したまま</text>
+      <!-- 前面 -->
+      <rect x="270" y="8" width="122" height="154" rx="14" fill="#f9f9f7" stroke="#e1e0d9"/>
+      <rect x="296" y="22" width="36" height="58" rx="6" fill="#e1e0d9" stroke="#898781" stroke-width="2"/>
+      <rect x="313" y="32" width="38" height="64" rx="6" fill="#fff" stroke="#0b0b0b" stroke-width="2.5"/>
+      <text x="332" y="66" font-size="14" font-weight="800" fill="#1c5cab">RF</text>
+      <text x="331" y="120" font-size="16" font-weight="800">このページを</text>
+      <text x="331" y="142" font-size="16" font-weight="800">前面に</text>
+    </g>
+  </svg>
+</figure>
+<div class="box warn">
+  <div class="h"><span class="mk warn" aria-hidden="true">!</span>画面が消える・別のアプリに切り替えると、送信が止まります</div>
+  <p>スマホのブラウザは、画面を消したりほかのアプリを開いたりしている間、位置を取れません。その間は管制で「未受信」に見えます。走行中は<strong>このページを開いたまま、画面を点けたまま</strong>にしてください。ナビなどほかのアプリと同じスマホで使うのは避けてください。</p>
+</div>
+
+<h3>送信の間隔(SSエリアの内と外で変わります)</h3>
+<figure>
+  <svg viewBox="0 0 400 170" role="img" aria-labelledby="int-t">
+    <title id="int-t">送信の間隔の時間軸の図。SSエリア外では10秒ごとにまとめて送る。SSエリア内では位置が取れるたび、約1.5秒ごとに送る</title>
+    <g font-family="system-ui, sans-serif">
+      <text x="8" y="26" font-size="15" font-weight="800" fill="#0b0b0b">SSエリア外 · コース未登録</text>
+      <line x1="10" y1="62" x2="390" y2="62" stroke="#898781" stroke-width="2"/>
+      <g fill="#1c5cab">
+        <rect x="20" y="44" width="10" height="18" rx="2"/><rect x="140" y="44" width="10" height="18" rx="2"/>
+        <rect x="260" y="44" width="10" height="18" rx="2"/><rect x="380" y="44" width="10" height="18" rx="2"/>
+      </g>
+      <g stroke="#52514e" stroke-width="1.2"><path d="M30 76 H140"/><path d="M30 72 V80"/><path d="M140 72 V80"/></g>
+      <text x="85" y="94" font-size="13" fill="#52514e" text-anchor="middle">10秒</text>
+      <text x="205" y="94" font-size="13" fill="#52514e" text-anchor="middle">10秒ごとにまとめて送る</text>
+
+      <text x="8" y="122" font-size="15" font-weight="800" fill="#0b0b0b">SSエリア内</text>
+      <line x1="10" y1="152" x2="390" y2="152" stroke="#898781" stroke-width="2"/>
+      <g fill="#1c5cab">
+        <rect x="20" y="136" width="6" height="16" rx="1"/><rect x="38" y="136" width="6" height="16" rx="1"/><rect x="56" y="136" width="6" height="16" rx="1"/>
+        <rect x="74" y="136" width="6" height="16" rx="1"/><rect x="92" y="136" width="6" height="16" rx="1"/><rect x="110" y="136" width="6" height="16" rx="1"/>
+        <rect x="128" y="136" width="6" height="16" rx="1"/><rect x="146" y="136" width="6" height="16" rx="1"/><rect x="164" y="136" width="6" height="16" rx="1"/>
+        <rect x="182" y="136" width="6" height="16" rx="1"/><rect x="200" y="136" width="6" height="16" rx="1"/><rect x="218" y="136" width="6" height="16" rx="1"/>
+      </g>
+      <text x="236" y="149" font-size="13" fill="#52514e">約1.5秒ごとに送る</text>
+    </g>
+  </svg>
+  <figcaption>縦の棒が1回の送信。SSエリア内は管制で動きが細かく見えるよう、こまめに送ります。</figcaption>
+</figure>
+
+<h3>圏外でも大丈夫</h3>
+<figure>
+  <svg viewBox="0 0 400 190" role="img" aria-labelledby="off-t">
+    <title id="off-t">圏外の図。電波がない間は位置を端末にためておき、電波が戻ったらまとめて送る</title>
+    <g font-family="system-ui, sans-serif" text-anchor="middle">
+      <!-- 帯 -->
+      <rect x="10" y="20" width="110" height="26" rx="4" fill="#e8f1fc"/>
+      <rect x="120" y="20" width="160" height="26" fill="#f1f0ec" stroke="#898781" stroke-dasharray="4 3"/>
+      <rect x="280" y="20" width="110" height="26" rx="4" fill="#e8f1fc"/>
+      <text x="65" y="38" font-size="13" fill="#1c5cab" font-weight="700">電波あり</text>
+      <text x="200" y="38" font-size="13" fill="#52514e" font-weight="700">✕ 圏外</text>
+      <text x="335" y="38" font-size="13" fill="#1c5cab" font-weight="700">電波が戻る</text>
+      <!-- 送信の矢印 -->
+      <g stroke="#1c5cab" stroke-width="2.5" fill="#1c5cab">
+        <path d="M40 120 V64"/><path d="M34 70 L40 60 L46 70Z"/>
+        <path d="M90 120 V64"/><path d="M84 70 L90 60 L96 70Z"/>
+      </g>
+      <!-- たまる -->
+      <g fill="#fab219" stroke="#8a6100" stroke-width="1">
+        <rect x="170" y="138" width="60" height="12" rx="2"/><rect x="170" y="124" width="60" height="12" rx="2"/>
+        <rect x="170" y="110" width="60" height="12" rx="2"/><rect x="170" y="96" width="60" height="12" rx="2"/>
+      </g>
+      <text x="200" y="172" font-size="13" fill="#0b0b0b" font-weight="700">端末にためる</text>
+      <!-- まとめて -->
+      <path d="M232 120 C270 120 300 110 320 66" stroke="#1c5cab" stroke-width="5" fill="none"/>
+      <path d="M311 70 L322 58 L327 74Z" fill="#1c5cab"/>
+      <text x="340" y="104" font-size="13" fill="#0b0b0b" font-weight="700">まとめて</text>
+      <text x="340" y="122" font-size="13" fill="#0b0b0b" font-weight="700">送る</text>
+    </g>
+  </svg>
+</figure>
+<ul>
+  <li>電波がない間も位置は記録され、<strong>電波が戻ると自動でまとめて送ります</strong>。操作は要りません。</li>
+  <li>圏外の間は画面上部が <span class="q">送信待機</span> になり、<span class="q">未送信 ○点 — オフライン(復帰時にまとめて送信します)</span> と出ます。</li>
+  <li>ためた位置は<strong>このページの中だけ</strong>にあります。<strong>ページを閉じたり再読み込みしたりすると、送れていない分は消えます。</strong></li>
+  <li>ためておけるのは約2時間分です。それを超えると古いものから消えます。</li>
+  <li>SS は圏外になりやすく、管制もそれを前提に見ています。圏外になっても慌てる必要はありません。</li>
+</ul>
+
+<h3>速度警告(SSエリア外だけ)</h3>
+<p>エリア表示が <span class="chip">SSエリア外 · 60 km/h 以上は管制に記録</span> のとき、速度に応じて警告が出ます。</p>
+<table class="t">
+  <tr><th>速度</th><th>表示</th></tr>
+  <tr><td>55 km/h 以上</td><td><span class="warn1">⚠ 速度注意(基準 60 km/h)</span></td></tr>
+  <tr><td>60 km/h 以上</td><td><span class="warn2">⚠ 速度超過 — 管制に記録されます</span><br><small>(赤で点滅します)</small></td></tr>
+</table>
+<p>画面の警告は速度を超えるとすぐに出ます。<strong>60 km/h 以上が10秒続くと</strong>、管制に速度超過として記録されます。SSエリア内と「コース未登録」のときは出ません。</p>
+<p>速度は GPS から求めた値で、メーターと少しずれることがあります。</p>
+
+<!-- ============================================================ -->
+<h2 id="help"><span class="num">6</span>困ったとき(SOS・OK・停止)</h2>
+
+<h3>SOS — 救助が必要なとき</h3>
+<div class="box crit">
+  <div class="h"><span class="mk crit" aria-hidden="true">!</span>乗員の安全に関わる緊急時のみ使ってください</div>
+  <p>SOS は<strong>主催者の管制</strong>に届きます。消防・警察などへ自動で通報するものではありません。大会で決められた緊急時の手順(赤旗・SOS ボード・電話連絡など)は、これとは別に必ず行ってください。</p>
+</div>
+<figure>
+  <svg viewBox="0 0 400 300" role="img" aria-labelledby="sos-t">
+    <title id="sos-t">SOSの流れ: SOSボタンを押す、確認画面で長押し1.5秒、SOS送信済み画面。届くと「主催者に通知されました」に変わる。誤報や自力で復帰したときはOKに変更</title>
+    <g font-family="system-ui, sans-serif" text-anchor="middle">
+      <!-- 1 -->
+      <rect x="14" y="10" width="104" height="170" rx="14" fill="#fcfcfb" stroke="#0b0b0b" stroke-width="2.5"/>
+      <rect x="26" y="110" width="80" height="54" rx="10" fill="#d03b3b"/>
+      <text x="66" y="145" font-size="20" font-weight="800" fill="#fff" letter-spacing="2">SOS</text>
+      <text x="66" y="60" font-size="13" fill="#52514e">走行画面</text>
+      <text x="66" y="204" font-size="14" font-weight="800">① 押す</text>
+      <!-- 矢印 -->
+      <path d="M122 95 H140" stroke="#898781" stroke-width="3"/><path d="M140 89 L148 95 L140 101Z" fill="#898781"/>
+      <!-- 2 -->
+      <rect x="150" y="10" width="104" height="170" rx="14" fill="#d03b3b"/>
+      <text x="202" y="40" font-size="12" font-weight="800" fill="#fff">SOSを発報</text>
+      <text x="202" y="56" font-size="12" font-weight="800" fill="#fff">しますか?</text>
+      <circle cx="202" cy="108" r="36" fill="#fff"/>
+      <path d="M202 66 A42 42 0 1 1 160 108" stroke="#fff" stroke-width="5" fill="none" opacity="0.9"/>
+      <text x="202" y="105" font-size="11" font-weight="800" fill="#d03b3b">長押しで発報</text>
+      <text x="202" y="121" font-size="10" fill="#d03b3b">(1.5秒)</text>
+      <rect x="166" y="154" width="72" height="18" rx="5" fill="none" stroke="#fff"/>
+      <text x="202" y="167" font-size="10" fill="#fff">キャンセル</text>
+      <text x="202" y="204" font-size="14" font-weight="800">② 長押し</text>
+      <!-- 矢印 -->
+      <path d="M258 95 H276" stroke="#898781" stroke-width="3"/><path d="M276 89 L284 95 L276 101Z" fill="#898781"/>
+      <!-- 3 -->
+      <rect x="286" y="10" width="104" height="170" rx="14" fill="#d03b3b"/>
+      <circle cx="338" cy="50" r="17" fill="#fff"/>
+      <text x="338" y="58" font-size="22" font-weight="900" fill="#d03b3b">✓</text>
+      <text x="338" y="92" font-size="12" font-weight="800" fill="#fff">SOS送信済み</text>
+      <text x="338" y="114" font-size="9.5" fill="#fff">主催者(ラリー</text>
+      <text x="338" y="127" font-size="9.5" fill="#fff">コントロール)に</text>
+      <text x="338" y="140" font-size="9.5" fill="#fff">通知されました。</text>
+      <rect x="296" y="150" width="84" height="22" rx="5" fill="#fff" stroke="#0ca30c" stroke-width="2"/>
+      <text x="338" y="165" font-size="9" font-weight="700" fill="#067506">OKに変更</text>
+      <text x="338" y="204" font-size="14" font-weight="800">③ 届いたか確かめる</text>
+      <!-- 下段の注 -->
+      <rect x="14" y="224" width="376" height="66" rx="10" fill="#f9f9f7" stroke="#e1e0d9"/>
+      <text x="202" y="250" font-size="13" fill="#0b0b0b">指を早く離すと発報しません(やり直せます)</text>
+      <text x="202" y="276" font-size="13" fill="#0b0b0b">誤報・自力で復帰 → 「OKに変更」</text>
+    </g>
+  </svg>
+</figure>
+<ol>
+  <li>走行画面の <span class="q">SOS</span> を押すと、赤い確認画面 <span class="q">SOSを発報しますか?</span> が出ます。</li>
+  <li>白い丸の <span class="q">長押しで発報</span> を<strong>1.5秒押し続けます</strong>。まわりの輪が一周すると発報します。途中で指を離すと発報しません。やめるときは <span class="q">キャンセル</span>。</li>
+  <li><span class="q">SOS送信済み</span> の画面になります。<strong>ここでは下の文を確かめてください。</strong>
+    <ul>
+      <li><span class="q">送信しています…</span> — まだ管制に届いていません。圏外でも、届くまで自動で送り直します。<strong>ページを閉じないでください。</strong></li>
+      <li><span class="q">主催者(ラリーコントロール)に通知されました。</span> — 管制に届きました。位置情報は送り続けます。可能であれば安全な場所で待機してください。</li>
+    </ul>
+  </li>
+  <li>誤って発報した・自力で復帰できたときは <span class="q">OKに変更(誤報・自力復帰)</span> を押します。OK が届くと管制の SOS 表示が解除されます。</li>
+</ol>
+
+<h3>OK — 止まったが乗員は無事なとき</h3>
+<p>コースオフやトラブルで止まったが、<strong>乗員が無事</strong>なときに押します。管制はそれを見て、止まっている車への対応を判断します。</p>
+<p>OK は<strong>1回押すだけ</strong>で送られます(長押しは不要です)。押すと画面全体で結果が出ます。</p>
+<figure>
+  <svg viewBox="0 0 400 200" role="img" aria-labelledby="ok-t">
+    <title id="ok-t">OKの流れ: OKを押すと灰色の「OK 送信中」、管制に届くと緑の「OK 送信済み」に変わり4秒で閉じる。参加URLが無効なときは赤の「OK を送信できません」</title>
+    <g font-family="system-ui, sans-serif" text-anchor="middle">
+      <rect x="10" y="40" width="80" height="60" rx="10" fill="#fff" stroke="#0ca30c" stroke-width="2.5"/>
+      <text x="50" y="79" font-size="22" font-weight="800" fill="#067506">OK</text>
+      <text x="50" y="124" font-size="13" font-weight="800">押す</text>
+      <path d="M94 70 H110" stroke="#898781" stroke-width="3"/><path d="M110 64 L118 70 L110 76Z" fill="#898781"/>
+      <rect x="122" y="10" width="120" height="120" rx="12" fill="#3d4654"/>
+      <circle cx="182" cy="50" r="20" fill="#fff"/><text x="182" y="58" font-size="22" font-weight="900" fill="#3d4654">…</text>
+      <text x="182" y="94" font-size="14" font-weight="800" fill="#fff">OK 送信中</text>
+      <text x="182" y="114" font-size="10" fill="#fff">まだ届いていません</text>
+      <path d="M246 70 H262" stroke="#898781" stroke-width="3"/><path d="M262 64 L270 70 L262 76Z" fill="#898781"/>
+      <rect x="274" y="10" width="120" height="120" rx="12" fill="#067506"/>
+      <circle cx="334" cy="50" r="20" fill="#fff"/><text x="334" y="58" font-size="22" font-weight="900" fill="#067506">✓</text>
+      <text x="334" y="94" font-size="14" font-weight="800" fill="#fff">OK 送信済み</text>
+      <text x="334" y="114" font-size="10" fill="#fff">○:○○:○○ 到達</text>
+      <text x="334" y="150" font-size="12" fill="#52514e">4秒で自動的に閉じる</text>
+      <rect x="122" y="146" width="120" height="44" rx="10" fill="#d03b3b"/>
+      <text x="182" y="166" font-size="11" font-weight="800" fill="#fff">! OK を送信できません</text>
+      <text x="182" y="182" font-size="9.5" fill="#fff">(参加URLが無効なとき)</text>
+    </g>
+  </svg>
+</figure>
+<ul>
+  <li><span class="q">OK 送信中</span>(灰色)— まだ管制に届いていません。圏外のときは電波が戻りしだい自動で送ります。<strong>このページを閉じないでください。</strong> <span class="q">閉じる</span> で画面を戻しても送信は続きます。</li>
+  <li><span class="q">OK 送信済み</span>(緑)— 管制に届きました。届いた時刻が出て、4秒で閉じます。</li>
+  <li>閉じたあとも、ボタンの下に結果が1行残ります(<span class="q">… OK 送信中 — まだ届いていません</span> → <span class="q">✓ OK 送信済み(時刻 到達)</span>)。</li>
+</ul>
+
+<h3>自動の停止通知</h3>
+<p>速度が 5 km/h 未満のまま止まっていると、約10秒で画面に <span class="warn1">停止中 — 30秒で管制に通知されます</span> と出ます。<strong>30秒止まったままだと、自動で管制に「停止」が通知されます。</strong>操作は要りません。</p>
+<ul>
+  <li>信号待ちや渋滞、スタート待ちでも出ます。一般道での短い停止は、管制でも弱い通知として扱われます。</li>
+  <li><strong>SS の中で止まり、乗員が無事なら OK を押してください。</strong>SS内で止まったまま OK も SOS もないと、管制は重大な事態として現地確認を検討します。</li>
+  <li>救助が必要なら SOS です。</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="trouble"><span class="num">7</span>よくあるトラブル</h2>
+
+<h3>画面に出るメッセージ</h3>
+<table class="t">
+  <tr><th>メッセージ</th><th>意味・すること</th></tr>
+  <tr><td><span class="q">このURLでは参加できません。主催者から配られた参加URL(QRコード)を開いてください</span></td><td>開いたURLに参加の情報が入っていません。ホーム画面のアイコンや、途中で切れたURLから開いていないか確かめ、配られたQR・URLから開き直してください。</td></tr>
+  <tr><td><span class="q">参加URLが無効です。主催者に確認してください</span></td><td>URLが作り直された・エントリーから外れたなどで使えません。主催者に新しい参加URLをもらってください。</td></tr>
+  <tr><td><span class="q">参加できませんでした: イベントが見つかりません</span></td><td>イベントが存在しません。主催者に確認してください。</td></tr>
+  <tr><td><span class="q">参加できませんでした: </span>(続けて理由)</td><td>多くは通信できないときです。電波のある場所でもう一度 <span class="q">同意して送信を開始</span> を押してください。</td></tr>
+  <tr><td><span class="q">位置情報を取得できません: … — ブラウザの位置情報許可を確認してください</span></td><td>位置情報の使用が許可されていません。ブラウザ(またはスマホの設定)で、このサイトに位置情報を許可して、ページを開き直してください。</td></tr>
+  <tr><td><span class="q">この端末では位置情報が使えません</span></td><td>この端末・ブラウザでは使えません。別のスマホで開いてください。</td></tr>
+  <tr><td><span class="q">HTTPSで開いてください(位置情報の取得に必要です)</span></td><td>URLが「https://」で始まっていません。配られたURLをそのまま開いてください。</td></tr>
+</table>
+
+<h3>走行中に赤い帯が出た</h3>
+<p class="banner" style="margin-bottom:0">参加URLが無効です。主催者に確認してください</p>
+<p style="border:1px solid var(--hairline);border-top:0;border-radius:0 0 6px 6px;padding:8px 12px;font-size:15px">画面の一番上にこの帯が出て、送信状態が <span class="q">送信停止</span> になったときは、<strong>送信が止まっています</strong>(参加URLが作り直されたときなど)。すぐに主催者へ連絡し、新しい参加URLで開き直してください。</p>
+
+<dl class="faq">
+  <dt>位置が取れない・速度が「–」のまま</dt>
+  <dd>空の見える場所に出てください。屋内・トンネル・立体駐車場では取れません。スマホの設定で位置情報(GPS)がオンになっているか、ブラウザに許可しているかも確かめてください。</dd>
+  <dt>電池がどんどん減る</dt>
+  <dd>画面点灯・GPS・通信を続けるため、給電しないと持ちません。充電ケーブルをつないでください。高温のダッシュボード上に置くと充電が止まることがあります。</dd>
+  <dt>「送信待機」「未送信 ○点」が消えない</dt>
+  <dd>圏外です。電波が戻れば自動で送ります。ページは閉じないでください。</dd>
+  <dt>ページを閉じてしまった・再読み込みしてしまった</dt>
+  <dd>参加URL(QR・ブックマーク)からもう一度開き、<span class="q">同意して送信を開始</span> を押してください。閉じる前に送れていなかった位置は消えています。</dd>
+  <dt>画面が勝手に消える</dt>
+  <dd><span class="q">⚠ 画面を消さないでください</span> と出ている端末では、ページが画面を点けたままにできません。スマホの自動ロック(画面消灯までの時間)を「なし」や最長にしてください。</dd>
+</dl>
+
+<!-- ============================================================ -->
+<h2 id="after"><span class="num">8</span>競技後</h2>
+<p>最後のフィニッシュを過ぎ、主催者から終了の案内があったら、<strong>このページを閉じます</strong>。閉じると送信が止まります。</p>
+<div class="box good">
+  <div class="h"><span class="mk good" aria-hidden="true">✓</span>閉じる前に確かめること</div>
+  <ul>
+    <li>画面上部が <span class="q">送信中</span> で、<span class="q">最終送信 ○秒前</span> の数字が小さい。</li>
+    <li><span class="q">未送信 ○点</span> が出ていない(出ていれば、電波のある場所で消えるまで待つ)。</li>
+    <li>SOS や OK を押していたなら、「送信中」のまま残っていない。</li>
+  </ul>
+</div>
+<p>長く圏外だったあとは、たまった位置を送り切るまで少しかかります。表示が消えるまで待ってから閉じてください。</p>
+<p>参加URLは主催者が管理しています。大会が終わったら、QRの紙は他人の手に渡らないように処分してください。</p>
+
+<div class="foot">
+  <p>主催者の方へ: <a href="guide-organizer.html">主催者向けの説明</a></p>
+  <p>RallyFlare</p>
+</div>
+
+</div>
+</body>
+</html>

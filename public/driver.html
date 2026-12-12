@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1c5cab">
+<title>競技者トラッキング — RallyFlare</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/base.css?v=27">
+<style>
+  /* driver.html — 競技者スマホ画面(390px想定 / PCでは中央にフレーム表示)。
+   * 色などのトークンは base.css から受ける。
+   * エリアチップ/速度警告の判定は lib/driver-view.js に委譲する(このCSSは見た目のみ)。 */
+  body {
+    display: flex;
+    justify-content: center;
+    background: #d8d6cf;
+    min-height: 100vh;
+  }
+  .phone {
+    position: relative;
+    width: 100%;
+    max-width: 400px;
+    min-height: 100vh;
+    background: var(--surface-1);
+    box-shadow: 0 0 24px rgba(0, 0, 0, 0.15);
+    overflow: hidden;
+  }
+
+  .phase { display: none; min-height: 100vh; flex-direction: column; }
+  .phase.active { display: flex; }
+
+  /* ---- ① 参加 ---- */
+  .d-head { padding: 28px 20px 8px; text-align: center; }
+  .d-head .brand-mark { font-size: 26px; font-weight: 800; }
+  .d-title { color: var(--ink-2); margin-bottom: 10px; }
+  .pill {
+    display: inline-block;
+    font-size: 12px; font-weight: 600;
+    padding: 3px 12px; border-radius: 999px;
+    background: #e8f1fc; color: #1c5cab;
+  }
+  .join-card { padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; }
+  .join-card label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  .join-card input {
+    display: block; width: 100%; margin-top: 4px;
+    font: 600 22px/1 var(--font); letter-spacing: 2px;
+    padding: 10px 12px;
+    border: 1.5px solid var(--hairline); border-radius: var(--radius);
+    background: var(--page);
+  }
+  .consent { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
+  .consent-item {
+    font-size: 13px; padding: 9px 12px;
+    background: var(--page); border: 1px solid var(--border); border-radius: var(--radius);
+  }
+  .fine { font-size: 11.5px; }
+  .center { text-align: center; }
+  .chk { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); }
+  .chk input { width: 18px; height: 18px; letter-spacing: 0; }
+  #join-error {
+    color: #b3261e; background: #fdf1f1; border-radius: 8px;
+    padding: 8px 12px; font-size: 13px;
+  }
+  #join-error[hidden] { display: none; }
+  .join-info {
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 10px 14px; background: var(--page);
+    border: 1.5px solid var(--hairline); border-radius: var(--radius);
+  }
+  .ji-row { display: flex; align-items: baseline; gap: 10px; }
+  .ji-k { font-size: 13px; font-weight: 600; color: var(--ink-2); width: 7em; flex: none; }
+  .ji-v { font-size: 22px; font-weight: 700; letter-spacing: 2px; word-break: break-all; }
+  .ji-v.ji-small { font-size: 13px; letter-spacing: 0; font-weight: 600; }
+  #btn-join:disabled { opacity: 0.5; cursor: default; }
+
+  /* 参加URLが無効(ingest が 403)— 送信を止めて常時表示 */
+  #blocked {
+    position: sticky; top: 0; z-index: 20;
+    background: #fdf1f1; color: #b3261e; border-bottom: 2px solid #b3261e;
+    padding: 12px 16px; font-size: 15px; font-weight: 700; text-align: center;
+  }
+  #blocked[hidden] { display: none; }
+
+  /* ---- 大ボタン ---- */
+  .big-btn {
+    font-family: inherit; font-size: 18px; font-weight: 700;
+    padding: 16px; border-radius: 12px; border: none; cursor: pointer; width: 100%;
+  }
+  .big-btn.primary { background: #1c5cab; color: #fff; }
+  .big-btn.sos { background: var(--st-critical); color: #fff; font-size: 26px; letter-spacing: 3px; }
+  .big-btn.ok { background: #fff; color: #067506; border: 2.5px solid var(--st-good); font-size: 22px; }
+  .big-btn.ghost { background: rgba(255, 255, 255, 0.15); color: #fff; border: 1.5px solid rgba(255, 255, 255, 0.6); }
+  .big-btn:active { transform: scale(0.98); }
+
+  /* ---- ② 走行中 ---- */
+  .run-status {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 16px; border-bottom: 1px solid var(--hairline); font-size: 12.5px;
+  }
+  #tx-state { font-weight: 700; color: #067506; display: inline-flex; align-items: center; gap: 5px; }
+  .tx-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--st-good); animation: blink 2s infinite; }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+  #gps-acc { margin-left: auto; }
+
+  .runbar2 {
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 16px; font-size: 12px; color: var(--ink-2);
+    border-bottom: 1px solid var(--hairline);
+  }
+  .runbar2 .queue-warn { color: #8a6100; font-weight: 700; }
+
+  .section-chip {
+    margin: 14px auto 0; font-size: 15px; padding: 6px 16px; border-radius: 999px;
+    background: #e8f1fc; color: #1c5cab; width: fit-content;
+  }
+  .section-chip.ss { background: #fdece3; color: #b34a1a; }
+
+  .speedo { text-align: center; margin: 6px 0 0; }
+  .spd-num { font-size: 110px; font-weight: 800; line-height: 1.05; }
+  .spd-unit { font-size: 16px; color: var(--muted); margin-top: -8px; }
+
+  .spd-warn {
+    margin: 4px auto; width: fit-content;
+    font-size: 16px; font-weight: 800; padding: 7px 18px; border-radius: 10px;
+  }
+  .spd-warn.lv1 { background: #fdf3d7; color: #8a6100; }
+  .spd-warn.lv2 { background: var(--st-critical); color: #fff; animation: blink 0.8s infinite; }
+  .spd-warn[hidden] { display: none; }
+
+  .gps-wait { text-align: center; color: var(--muted); font-size: 13px; padding: 8px; }
+
+  .action-row {
+    display: grid; grid-template-columns: 1.4fr 1fr; gap: 12px;
+    padding: 6px 16px 0; margin-top: auto;
+  }
+  .action-row .big-btn { min-height: 96px; }
+
+  .demo-note {
+    margin: 10px 16px 14px; font-size: 11px; color: var(--muted);
+    border: 1px dashed var(--muted); border-radius: 6px; padding: 5px 10px; text-align: center;
+  }
+
+  /* ---- ③④ SOS ---- */
+  .sos-bg { background: var(--st-critical); color: #fff; }
+  .sos-confirm, .sos-sent {
+    margin: auto; text-align: center; padding: 24px;
+    display: flex; flex-direction: column; gap: 18px; width: 100%;
+  }
+  .sos-q { font-size: 28px; font-weight: 800; }
+  .sos-confirm p, .sos-sent p { font-size: 14px; line-height: 1.7; margin: 0; opacity: 0.95; }
+
+  .hold-btn {
+    position: relative; width: 190px; height: 190px; margin: 6px auto;
+    border-radius: 50%; border: none; background: #fff; color: var(--st-critical);
+    font: 800 22px/1.35 var(--font); cursor: pointer;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  .hold-btn small { font-size: 13px; font-weight: 600; }
+  .hold-ring {
+    position: absolute; inset: -9px; border-radius: 50%;
+    background: conic-gradient(#ffd0d0 0deg, transparent 0deg); z-index: -1;
+  }
+
+  .sent-check {
+    width: 74px; height: 74px; margin: 0 auto; border-radius: 50%;
+    background: #fff; color: var(--st-critical);
+    font-size: 44px; font-weight: 900;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #sent-time { font-size: 18px; font-weight: 700; }
+
+  /* ---- OK 送信の確認(全画面)と、走行画面に残す1行 ---- */
+  .ok-sheet {
+    position: absolute; inset: 0; z-index: 9; color: #fff; text-align: center;
+    display: flex; flex-direction: column; justify-content: center; gap: 16px; padding: 24px;
+  }
+  .ok-sheet[hidden] { display: none; }
+  .ok-sheet.sending { background: #3d4654; }
+  .ok-sheet.sent { background: #067506; }
+  .ok-sheet.blocked { background: var(--st-critical); }
+  .ok-mark {
+    width: 96px; height: 96px; margin: 0 auto; border-radius: 50%; background: #fff;
+    font-size: 58px; font-weight: 900; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .ok-sheet.sending .ok-mark { color: #3d4654; animation: blink 1s infinite; }
+  .ok-sheet.sent .ok-mark { color: #067506; animation: ok-pop 0.35s ease-out; }
+  .ok-sheet.blocked .ok-mark { color: var(--st-critical); }
+  @keyframes ok-pop { 0% { transform: scale(0.5); } 70% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .ok-title { font-size: 30px; font-weight: 800; }
+  .ok-sheet p { font-size: 15px; line-height: 1.7; margin: 0; }
+  #ok-time { font-size: 18px; font-weight: 700; }
+  .ok-last {
+    margin: 8px 16px 0; padding: 8px 12px; border-radius: 8px; text-align: center;
+    font-size: 14px; font-weight: 700;
+  }
+  .ok-last[hidden] { display: none; }
+  .ok-last.sending { background: #fdf3d7; color: #6b4d00; }
+  .ok-last.sent { background: #e3f5e3; color: #067506; }
+  .ok-last.blocked { background: #fde3e3; color: #a12020; }
+
+  /* ---- トースト ---- */
+  #toast {
+    position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%);
+    background: var(--ink); color: #fff; font-size: 14px;
+    padding: 10px 20px; border-radius: 999px; white-space: nowrap; z-index: 10;
+  }
+  #toast[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div id="blocked" role="alert" hidden></div>
+
+  <!-- ① 参加 -->
+  <section id="ph-join" class="phase active">
+    <header class="d-head">
+      <div class="brand-mark">RallyFlare</div>
+      <div class="d-title">ラリートラッキング</div>
+      <div class="pill">インストール不要 — このページを開くだけ</div>
+    </header>
+    <div class="join-card">
+      <div id="join-error" hidden></div>
+      <!-- 参加情報は主催者が配る参加URL(QR)から入る。手入力での参加はできない(確認表示のみ) -->
+      <div class="join-info">
+        <div class="ji-row"><span class="ji-k">イベントコード</span><span class="ji-v mono" id="v-event">–</span></div>
+        <div class="ji-row"><span class="ji-k">ゼッケン</span><span class="ji-v mono" id="v-car">–</span></div>
+        <div class="ji-row"><span class="ji-k">参加URL</span><span class="ji-v ji-small" id="v-token">–</span></div>
+      </div>
+      <div class="consent">
+        <div class="consent-item">📡 位置・速度を主催者(ラリーコントロール)へ送信します</div>
+        <div class="consent-item">🔆 画面は点灯したままにしてください(車載ホルダー+給電推奨)</div>
+        <div class="consent-item">📶 圏外の間は端末に記録し、電波復帰時にまとめて送信します</div>
+      </div>
+      <button class="big-btn primary" id="btn-join">同意して送信を開始</button>
+      <p class="fine muted">HTTPSでの利用が必要です(位置情報の取得のため)。通信量目安: 約100MB/日。</p>
+      <p class="fine"><a href="guide-driver.html" target="_blank" rel="noopener">使い方の説明を見る</a>(別のタブで開きます)</p>
+    </div>
+  </section>
+
+  <!-- ② 走行中 -->
+  <section id="ph-run" class="phase">
+    <header class="run-status">
+      <span id="tx-state"><span class="tx-dot"></span><span id="tx-label">送信中</span></span>
+      <span class="mono muted" id="tx-last">–</span>
+      <span class="mono muted" id="gps-acc">GPS待機中</span>
+    </header>
+    <div class="runbar2">
+      <span id="car-label" class="mono"></span>
+      <span id="queue-info"></span>
+      <span id="wake-state" style="margin-left:auto"></span>
+    </div>
+
+    <div class="section-chip" id="sec-chip">エリア判定待ち</div>
+
+    <div class="speedo">
+      <div class="spd-num mono" id="spd">–</div>
+      <div class="spd-unit">km/h</div>
+    </div>
+
+    <div id="spd-warn" class="spd-warn" hidden></div>
+    <div class="gps-wait" id="gps-hint">GPSを取得しています… 空の見える場所では数秒で始まります</div>
+
+    <div class="action-row">
+      <button class="big-btn sos" id="btn-sos">SOS</button>
+      <button class="big-btn ok" id="btn-ok">OK</button>
+    </div>
+    <p class="fine muted center">SOS: 緊急時(要救助)/ OK: 停車したが乗員は無事</p>
+    <div id="ok-last" class="ok-last" role="status" hidden></div>
+    <div class="demo-note" id="run-note">終了するにはこのページを閉じてください(送信も止まります)</div>
+  </section>
+
+  <!-- ③ SOS確認(長押し) -->
+  <section id="ph-sos-confirm" class="phase sos-bg">
+    <div class="sos-confirm">
+      <div class="sos-q">SOSを発報しますか?</div>
+      <p>主催者(ラリーコントロール)へ緊急通報します。<br>乗員の安全に関わる緊急時のみ使用してください。</p>
+      <button class="hold-btn" id="btn-hold">
+        <span class="hold-ring" id="hold-ring"></span>
+        <span class="hold-label">長押しで発報<br><small>(1.5秒)</small></span>
+      </button>
+      <button class="big-btn ghost" id="btn-cancel">キャンセル</button>
+    </div>
+  </section>
+
+  <!-- ④ 発報済み -->
+  <section id="ph-sos-sent" class="phase sos-bg">
+    <div class="sos-sent">
+      <div class="sent-check">✓</div>
+      <div class="sos-q">SOS送信済み</div>
+      <p id="sent-time" class="mono"></p>
+      <p id="sent-status">主催者(ラリーコントロール)に通知されました。<br>位置情報は送信され続けます。<br>可能であれば安全な場所で待機してください。</p>
+      <button class="big-btn ok" id="btn-to-ok">OKに変更(誤報・自力復帰)</button>
+    </div>
+  </section>
+
+  <!-- OK 送信の確認(押した直後に全画面で出す。届いたら「送信済み」に変わる) -->
+  <div id="ok-sheet" class="ok-sheet" role="alertdialog" aria-live="assertive" aria-labelledby="ok-title" hidden>
+    <div class="ok-mark" id="ok-mark"></div>
+    <div class="ok-title" id="ok-title"></div>
+    <p id="ok-time" class="mono"></p>
+    <p id="ok-detail"></p>
+    <button class="big-btn ghost" id="ok-close">閉じる</button>
+  </div>
+
+  <div id="toast" hidden></div>
+</div>
+
+<!-- 純粋ロジックは classic <script src> で読み込む。top-level const(LapGeo / RallyDriverView)は
+     後続 classic <script> から素の名前で参照できる(共有スクリプトスコープ。defer/async は付けない)。 -->
+<script src="js/geo.js?v=27"></script>
+<script src="lib/driver-view.js?v=27"></script>
+<script>
+(function () {
+  "use strict";
+
+  const $ = function (id) { return document.getElementById(id); };
+  // API はこのページと同じ階層の api/(index.html と同じ)。
+  const API = "api/";
+  const BATCH_SEC = 10;                 // バッチ送信間隔(SSエリア外・コース未登録・送信失敗後の再送)
+  // SSエリア内は位置が更新されるたびに送る(最短 RallyDriverView.SEND_MIN_GAP_MS 間隔。判定は sendNow)
+  const SAMPLE_MS = 1500;               // 位置サンプリングの最小間隔
+  const QUEUE_MAX = 5400;               // 未送信バッファ上限(約2.2時間分)
+  const STOP_KPH = 5, STOP_SEC = 30;    // 端末側の停止自己申告(DETECTION_RULESと同値)
+  const HOLD_MS = 1500;                 // SOS 長押し確定時間
+
+  const INVALID_URL_MSG = "参加URLが無効です。主催者に確認してください";
+
+  const st = {
+    event: null,
+    car: null,
+    token: null,        // 参加トークン(URL の token。ingest へ送る全メッセージに付ける)
+    blocked: false,     // ingest が 403(参加URLが無効)を返した。以後は送信しない(未送信の記録は残す)
+    pendingEvents: [],  // 未送達の sos/ok/stop メッセージ(送達できたものから除く)
+    course: null,       // LapGeo コースモデル(track-model 登録済みのとき)
+    area: null,         // 直近に判定したSSエリア {id,name,...}(SSエリア外/未登録は null。表示フック用)
+    queue: [],          // 未送信ポイント
+    lastFix: null,      // 直近の正規化 fix {t,lat,lon,spd,hdg,acc}
+    lastSample: 0,
+    lastSentAt: null,
+    lastError: null,
+    sending: false,
+    inSs: false,        // 直近の fix が SSエリア内か(逐次送信の判定用。コース未登録は常に false)
+    lastAttemptAt: null, // 直近のバッチ送信を始めた時刻(Date.now())
+    lastFailed: false,  // 直近のバッチ送信が失敗した(圏外・サーバーエラー)。成功するまで逐次送信しない
+    kickTimer: null,    // 送信完了後、まだ残っている分を最短間隔の経過後に送るタイマー
+    stopSince: null,
+    stopReported: false,
+    sosActive: false,
+    watchId: null,
+    wakeLock: null,
+  };
+
+  // ---- 画面遷移 -------------------------------------------------------------
+  const phases = ["ph-join", "ph-run", "ph-sos-confirm", "ph-sos-sent"];
+  function show(id) {
+    phases.forEach(function (p) { $(p).classList.toggle("active", p === id); });
+  }
+
+  // ---- 参加 ------------------------------------------------------------------
+  // 参加情報は URL(event / car / token)だけから取る。手入力での参加はできない。
+  const qsParams = new URLSearchParams(location.search);
+  const urlEvent = (qsParams.get("event") || "").trim().toUpperCase();
+  const urlCar = (qsParams.get("car") || "").trim();
+  const urlToken = (qsParams.get("token") || "").trim();
+  $("v-event").textContent = urlEvent || "–";
+  $("v-car").textContent = urlCar ? "#" + urlCar : "–";
+  $("v-token").textContent = urlToken ? "参加トークンあり" : "参加トークンなし";
+
+  function joinError(msg) {
+    const el = $("join-error");
+    el.textContent = msg;
+    el.hidden = false;
+  }
+
+  if (!urlEvent || !urlCar || !urlToken) {
+    joinError("このURLでは参加できません。主催者から配られた参加URL(QRコード)を開いてください");
+    $("btn-join").disabled = true;
+  }
+
+  $("btn-join").addEventListener("click", async function () {
+    $("join-error").hidden = true;
+    const code = urlEvent, car = urlCar, token = urlToken;
+    if (!code || !car || !token) return joinError("このURLでは参加できません。主催者から配られた参加URL(QRコード)を開いてください");
+    if (!/^[A-Z0-9]{4,12}$/.test(code) || !/^[A-Za-z0-9_-]{1,12}$/.test(car)) return joinError(INVALID_URL_MSG);
+    if (!("geolocation" in navigator)) return joinError("この端末では位置情報が使えません");
+    if (!window.isSecureContext) return joinError("HTTPSで開いてください(位置情報の取得に必要です)");
+
+    this.disabled = true;
+    try {
+      // 参加前に event / car / token の組が有効かを確かめる(entryOk)
+      const ev = await fetch(API + "event.php?event=" + encodeURIComponent(code) +
+        "&car=" + encodeURIComponent(car) + "&token=" + encodeURIComponent(token)).then(function (r) { return r.json(); });
+      if (!ev.ok) throw new Error(ev.error === "event not found" ? "イベントが見つかりません" : ev.error);
+      if (ev.entryOk !== true) {
+        joinError(INVALID_URL_MSG);
+        this.disabled = false;
+        return;
+      }
+      st.event = code;
+      st.car = car;
+      st.token = token;
+
+      // コース定義(あれば)を読んでエリア表示に使う。track が null ならコース未登録として続行。
+      try {
+        const tr = await fetch(API + "track.php?event=" + code).then(function (r) { return r.json(); });
+        if (tr.ok && tr.track) st.course = LapGeo.buildCourse(tr.track);
+      } catch (e) { /* コース未登録でも走行は可能 */ }
+
+      startTracking();
+      show("ph-run");
+      $("car-label").textContent = "#" + car + " @ " + (ev.name || code);
+      toast("#" + car + " の送信を開始しました");
+    } catch (e) {
+      joinError("参加できませんでした: " + e.message);
+      this.disabled = false;
+    }
+  });
+
+  // ---- 位置取得 ----------------------------------------------------------------
+  function startTracking() {
+    st.watchId = navigator.geolocation.watchPosition(onPos, onPosError, {
+      enableHighAccuracy: true,
+      maximumAge: 1000,
+      timeout: 20000,
+    });
+    setInterval(sendBatch, BATCH_SEC * 1000);   // 10秒毎バッチ。オフライン時は queue を保持し次回以降で再送。SSエリア内は加えて逐次送信(sendSoon)。
+    setInterval(renderRun, 500);
+    requestWakeLock();
+    document.addEventListener("visibilitychange", function () {
+      if (document.visibilityState === "visible") requestWakeLock();
+    });
+  }
+
+  /** 生 Position → 送信/表示で使う正規化 fix(座標桁丸め・欠損は null)。 */
+  function fixFromPosition(pos) {
+    const c = pos.coords;
+    return {
+      t: pos.timestamp,
+      lat: Math.round(c.latitude * 1e7) / 1e7,
+      lon: Math.round(c.longitude * 1e7) / 1e7,
+      spd: (c.speed !== null && isFinite(c.speed)) ? Math.round(c.speed * 100) / 100 : null,
+      hdg: (c.heading !== null && isFinite(c.heading)) ? Math.round(c.heading) : null,
+      acc: (c.accuracy !== null && isFinite(c.accuracy)) ? Math.round(c.accuracy) : null,
+    };
+  }
+
+  function onPos(pos) { ingestFix(fixFromPosition(pos)); }
+
+  /**
+   * 1件の fix をエリア判定+表示へ流す(Geolocation なしでも呼べる検証フック)。
+   * fix = { t, lat, lon, spd?(m/s), hdg?, acc? }。
+   * サンプリング間隔(SAMPLE_MS)を満たす場合のみ送信キューへ積む。
+   */
+  function ingestFix(fix) {
+    st.lastFix = fix;
+    $("gps-hint").style.display = "none";
+
+    const now = Date.now();
+    if (now - st.lastSample >= SAMPLE_MS) {
+      st.lastSample = now;
+      const p = { t: fix.t, lat: fix.lat, lon: fix.lon };
+      if (fix.spd !== null && fix.spd !== undefined) p.spd = fix.spd;
+      if (fix.hdg !== null && fix.hdg !== undefined) p.hdg = fix.hdg;
+      if (fix.acc !== null && fix.acc !== undefined) p.acc = fix.acc;
+      st.queue.push(p);
+      if (st.queue.length > QUEUE_MAX) st.queue.splice(0, st.queue.length - QUEUE_MAX);
+
+      // 端末側の停止自己申告(コンソール検知と独立の異常即時メッセージ)
+      const kph = kphOf(p);
+      if (kph !== null) {
+        if (kph < STOP_KPH) {
+          if (st.stopSince === null) { st.stopSince = p.t; st.stopReported = false; }
+          if (!st.stopReported && p.t - st.stopSince >= STOP_SEC * 1000) {
+            st.stopReported = true;
+            sendEvent({ type: "stop", trigger: "auto", stopSec: STOP_SEC }, 1);
+          }
+        } else {
+          st.stopSince = null;
+          st.stopReported = false;
+        }
+      }
+    }
+    st.inSs = !!(st.course && st.course.areaAt(fix.lat, fix.lon));
+    sendSoon();   // SSエリア内なら、たまっている分をすぐ送る(SSに入った瞬間も同じ)
+    renderRun();
+  }
+
+  let prevKphPoint = null;
+  function kphOf(p) {
+    if (p.spd !== undefined) return p.spd * 3.6;
+    let v = null;
+    if (prevKphPoint && p.t > prevKphPoint.t) {
+      const dt = (p.t - prevKphPoint.t) / 1000;
+      if (dt > 0 && dt < 30) v = LapGeo.havM([prevKphPoint.lat, prevKphPoint.lon], [p.lat, p.lon]) / dt * 3.6;
+    }
+    prevKphPoint = p;
+    return v;
+  }
+
+  function onPosError(err) {
+    $("gps-hint").style.display = "";
+    $("gps-hint").textContent = "位置情報を取得できません: " + err.message +
+      (err.code === 1 ? " — ブラウザの位置情報許可を確認してください" : "");
+  }
+
+  // ---- 送信 ---------------------------------------------------------------------
+  /** バッチ送信(先頭300点)。成功で queue から除去、失敗/圏外は残して次回リトライ。 */
+  /**
+   * ingest.php へ1通送る。→ {ok:true} / {ok:false, error} / {blocked:true}(403 = 参加URLが無効)。
+   * fetch 自体の失敗(圏外・ネットワーク断)は例外のまま投げる(403 と混同しない)。
+   */
+  async function postIngest(body) {
+    const r = await fetch(API + "ingest.php", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (r.status === 403) return { ok: false, blocked: true };
+    let res = null;
+    try { res = await r.json(); } catch (e) { /* 応答が JSON でない(サーバー側の障害など) */ }
+    return res && typeof res === "object" ? res : { ok: false, error: "送信エラー(HTTP " + r.status + ")" };
+  }
+
+  /** 403 を受けた: 以後の送信を止め、文言を常時表示する。queue / pendingEvents は消さない。 */
+  function blockSending() {
+    if (st.blocked) return;
+    st.blocked = true;
+    st.lastError = "送信停止 — " + INVALID_URL_MSG;
+    const el = $("blocked");
+    el.textContent = INVALID_URL_MSG;
+    el.hidden = false;
+    if (st.sosActive) $("sent-status").textContent = "SOSを送信できません — " + INVALID_URL_MSG;
+    if (okState && okState.state === "sending") { okState.state = "blocked"; renderOk(); }
+    renderRun();
+  }
+
+  /** バッチ送信(先頭300点)。成功で queue から除去、失敗/圏外は残して次回リトライ。403 なら送信停止。 */
+  async function sendBatch() {
+    if (st.blocked || st.sending || st.queue.length === 0) return;
+    st.sending = true;
+    st.lastAttemptAt = Date.now();
+    const chunk = st.queue.slice(0, 300);
+    try {
+      const res = await postIngest({ v: 1, type: "batch", event: st.event, car: st.car, token: st.token, points: chunk });
+      if (res.blocked) {
+        blockSending();
+      } else if (res.ok) {
+        st.queue.splice(0, chunk.length);
+        st.lastSentAt = Date.now();
+        st.lastError = null;
+        st.lastFailed = false;
+      } else {
+        st.lastError = res.error || "送信エラー";
+        st.lastFailed = true;
+      }
+    } catch (e) {
+      st.lastError = "オフライン(復帰時にまとめて送信します)";
+      st.lastFailed = true;
+    }
+    st.sending = false;
+    // 送信中にたまった分: SSエリア内なら最短間隔の経過後に続けて送る(次の fix を待たない)
+    if (st.inSs && !st.lastFailed && !st.blocked && st.queue.length > 0 && st.kickTimer === null) {
+      const wait = Math.max(0, st.lastAttemptAt + RallyDriverView.SEND_MIN_GAP_MS - Date.now());
+      st.kickTimer = setTimeout(function () { st.kickTimer = null; sendSoon(); }, wait);
+    }
+  }
+
+  /** SSエリア内の逐次送信。今すぐ送ってよいか(送信中でない・最短間隔・直前が失敗でない)は driver-view.js の sendNow。 */
+  function sendSoon() {
+    if (RallyDriverView.sendNow({
+      inSs: st.inSs, queueLen: st.queue.length, sending: st.sending, blocked: st.blocked,
+      lastFailed: st.lastFailed, now: Date.now(), lastAttemptAt: st.lastAttemptAt,
+    })) sendBatch();
+  }
+
+  /**
+   * 異常即時メッセージ(sos/ok/stop)。成功するまで retrySec 間隔で再送。
+   * 送達するまでは st.pendingEvents に残す(403 で送信停止しても消さない)。
+   */
+  function sendEvent(msg, retrySec, onDone) {
+    const body = Object.assign({ v: 1, event: st.event, car: st.car, token: st.token, t: Date.now() }, msg);
+    if (st.lastFix) {
+      body.lat = st.lastFix.lat;
+      body.lon = st.lastFix.lon;
+    }
+    st.pendingEvents.push(body);
+    function attempt() {
+      if (st.blocked) return;
+      postIngest(body).then(function (res) {
+        if (res.blocked) { blockSending(); return; }
+        if (res.ok) {
+          const i = st.pendingEvents.indexOf(body);
+          if (i >= 0) st.pendingEvents.splice(i, 1);
+          if (onDone) onDone();
+        } else setTimeout(attempt, retrySec * 1000);
+      }).catch(function () { setTimeout(attempt, retrySec * 1000); });
+    }
+    attempt();
+  }
+
+  // ---- Wake Lock -------------------------------------------------------------------
+  async function requestWakeLock() {
+    if (!("wakeLock" in navigator)) {
+      $("wake-state").textContent = "⚠ 画面を消さないでください";
+      return;
+    }
+    try {
+      st.wakeLock = await navigator.wakeLock.request("screen");
+      $("wake-state").textContent = "🔆 画面点灯を維持";
+      st.wakeLock.addEventListener("release", function () {
+        $("wake-state").textContent = "⚠ 画面を消さないでください";
+      });
+    } catch (e) {
+      $("wake-state").textContent = "⚠ 画面を消さないでください";
+    }
+  }
+
+  // ---- 走行画面の表示(エリアチップ・速度警告は driver-view.js へ委譲) ----------------
+  function renderRun() {
+    const fix = st.lastFix;
+    if (!fix) return;
+    const kph = (fix.spd !== null && fix.spd !== undefined && isFinite(fix.spd)) ? fix.spd * 3.6 : null;
+    $("spd").textContent = kph === null ? "–" : String(Math.round(kph));
+    $("gps-acc").textContent = (fix.acc !== null && fix.acc !== undefined) ? "GPS ±" + fix.acc + "m" : "GPS待機中";
+
+    // 送信状態
+    const ago = st.lastSentAt ? Math.round((Date.now() - st.lastSentAt) / 1000) : null;
+    $("tx-last").textContent = ago === null ? "未送信" : "最終送信 " + ago + "秒前";
+    if (st.lastError) {
+      $("tx-label").textContent = st.blocked ? "送信停止" : "送信待機";
+      const qi = $("queue-info");
+      let w = qi.firstElementChild;
+      if (!w) { qi.textContent = ""; w = document.createElement("span"); w.className = "queue-warn"; qi.appendChild(w); }
+      w.textContent = "未送信 " + st.queue.length + "点 — " + st.lastError;
+    } else {
+      $("tx-label").textContent = "送信中";
+      $("queue-info").textContent = st.queue.length > 30 ? "未送信 " + st.queue.length + "点" : "";
+    }
+
+    // SSエリア判定(ポリゴン内外)
+    const area = st.course ? st.course.areaAt(fix.lat, fix.lon) : null;
+    st.area = area;
+
+    // エリアチップ — 表示ロジックは lib/driver-view.js(テスト済み純粋関数)に委譲
+    const chipInfo = RallyDriverView.zoneChip(area, !!st.course);
+    const chip = $("sec-chip");
+    chip.textContent = chipInfo.text;
+    chip.className = "section-chip" + (chipInfo.cls ? " " + chipInfo.cls : "");
+
+    // 速度警告バナー — 同上(コース登録済みかつSSエリア外のみ。基準 60 km/h は driver-view 内)。
+    const warnInfo = RallyDriverView.speedWarning({
+      inSs: !!area,
+      hasCourse: !!st.course,
+      kph: kph,
+      stopSince: st.stopSince,
+      now: Date.now(),
+      sosActive: st.sosActive,
+    });
+    const warn = $("spd-warn");
+    if (warnInfo.level === 0) {
+      warn.hidden = true;
+    } else {
+      warn.hidden = false;
+      warn.className = "spd-warn lv" + warnInfo.level;
+      warn.textContent = warnInfo.text;
+    }
+  }
+
+  // ---- SOS / OK -------------------------------------------------------------------------
+  $("btn-sos").addEventListener("click", function () { show("ph-sos-confirm"); });
+  $("btn-cancel").addEventListener("click", function () { show("ph-run"); });
+
+  let holdStart = null, holdRaf = null;
+  const holdBtn = $("btn-hold"), ring = $("hold-ring");
+  function holdFrame() {
+    if (holdStart === null) return;
+    const p = Math.min(1, (performance.now() - holdStart) / HOLD_MS);
+    ring.style.background = "conic-gradient(#fff " + (p * 360) + "deg, rgba(255,255,255,0.25) 0deg)";
+    if (p >= 1) {
+      holdStart = null;
+      ring.style.background = "";
+      sosSend();
+      return;
+    }
+    holdRaf = requestAnimationFrame(holdFrame);
+  }
+  holdBtn.addEventListener("pointerdown", function (ev) {
+    ev.preventDefault();
+    holdStart = performance.now();
+    holdRaf = requestAnimationFrame(holdFrame);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach(function (evName) {
+    holdBtn.addEventListener(evName, function () {
+      if (holdStart !== null) {
+        holdStart = null;
+        cancelAnimationFrame(holdRaf);
+        ring.style.background = "";
+      }
+    });
+  });
+
+  function nowClock() {
+    return new Date().toLocaleTimeString("ja-JP");
+  }
+
+  function sosSend() {
+    st.sosActive = true;
+    $("sent-time").textContent = nowClock() + " 発報";
+    $("sent-status").textContent = st.blocked ? "SOSを送信できません — " + INVALID_URL_MSG : "送信しています…";
+    show("ph-sos-sent");
+    if (navigator.vibrate) navigator.vibrate([120, 60, 120]);
+    sendEvent({ type: "sos", trigger: "manual" }, 5, function () {
+      $("sent-status").innerHTML = "主催者(ラリーコントロール)に通知されました。<br>位置情報は送信され続けます。<br>可能であれば安全な場所で待機してください。";
+    });
+  }
+
+  // ---- OK 送信 -----------------------------------------------------------------------
+  // 押した直後に全画面で「送信中」を出し、サーバーが受け取った時点で「送信済み」に変える(届く前に「送信しました」と言わない)。
+  // 閉じた後も、走行画面に結果を1行残す。文言は driver-view.js の okNotice。
+  let okState = null;     // { state: "sending"|"sent"|"blocked", pressedAt, sentAt, afterSos, seq }
+  let okSeq = 0;
+  let okCloseTimer = null;
+
+  function renderOk() {
+    if (!okState) return;
+    const v = RallyDriverView.okNotice(okState);
+    const sheet = $("ok-sheet");
+    sheet.className = "ok-sheet " + v.cls;
+    $("ok-mark").textContent = v.mark;
+    $("ok-title").textContent = v.title;
+    $("ok-time").textContent = v.time;
+    $("ok-detail").textContent = v.detail;
+    const last = $("ok-last");
+    last.className = "ok-last " + v.cls;
+    last.textContent = v.line;
+    last.hidden = false;
+    clearTimeout(okCloseTimer);
+    if (v.autoClose && !sheet.hidden) okCloseTimer = setTimeout(function () { sheet.hidden = true; }, 4000);
+  }
+
+  function okSend(afterSos) {
+    const seq = ++okSeq;
+    okState = { state: st.blocked ? "blocked" : "sending", pressedAt: nowClock(), sentAt: null, afterSos: !!afterSos, seq: seq };
+    // 【順序を変えない】送信が先、表示は後。表示の途中で例外が出ても OK は送られ、全画面シートが
+    // 中身の無いまま残ってボタンを塞ぐことが無いようにする(古い lib/driver-view.js が端末に残っていた時に起きた)。
+    sendEvent({ type: "ok", trigger: "manual" }, 5, function () {
+      if (!okState || okState.seq !== seq) return; // 後から押し直した分の表示を、古い送信の完了で上書きしない
+      okState.state = "sent";
+      okState.sentAt = nowClock();
+      try { renderOk(); } catch (e) { $("ok-sheet").hidden = true; toast("OK を送信しました"); }
+      if (navigator.vibrate) navigator.vibrate([60, 50, 60]);
+    });
+    try {
+      $("ok-sheet").hidden = false;
+      renderOk();
+    } catch (e) {
+      $("ok-sheet").hidden = true;
+      toast("OK を送信しています…");
+    }
+    if (navigator.vibrate) navigator.vibrate(60);
+  }
+
+  $("ok-close").addEventListener("click", function () {
+    clearTimeout(okCloseTimer);
+    $("ok-sheet").hidden = true;
+  });
+
+  $("btn-to-ok").addEventListener("click", function () {
+    st.sosActive = false;
+    show("ph-run");
+    okSend(true);
+  });
+
+  $("btn-ok").addEventListener("click", function () { okSend(false); });
+
+  // ---- トースト ------------------------------------------------------------------------
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $("toast");
+    el.textContent = msg;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 3000);
+  }
+
+  // ---- PWA ------------------------------------------------------------------------------
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(function () {});
+
+  // ---- Playwright / 手動検証フック(index.html の __rallyIndex と同じ流儀) --------------
+  window.__rallyDriver = {
+    ingestFix: ingestFix,       // fix を1件流してエリアチップ・速度警告・停止判定を駆動(Geolocation 不要)
+    sendBatch: sendBatch,       // 未送信キューをバッチ送信
+    sendEvent: sendEvent,       // sos/ok/stop の即時メッセージ送信
+    get area() { return st.area; },              // 現在のSSエリア(null=SSエリア外/未登録)
+    get lastFix() { return st.lastFix; },        // 直近 fix
+    get queueLength() { return st.queue.length; }, // 送信バッファ長
+    get blocked() { return st.blocked; },
+    get ok() { return okState; },                // 直近の OK 送信の状態(sending / sent / blocked)        // ingest が 403(参加URLが無効)で送信停止中か
+    st: st,                     // デバッグ用の生状態(course を差し込むテストにも使える)
+  };
+})();
+</script>
+</body>
+</html>

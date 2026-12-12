@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ラリー管制コンソール — RallyFlare モックアップ</title>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<link rel="stylesheet" href="css/common.css">
+<link rel="stylesheet" href="css/organizer.css">
+<link rel="stylesheet" href="css/organizer-after.css">
+</head>
+<body>
+
+<header id="topbar">
+  <div class="brand">
+    <span class="brand-mark">RallyFlare</span>
+    <span class="brand-sub">ラリー管制(対策後)</span>
+  </div>
+  <div class="event">
+    <span id="event-name"></span>
+    <span id="event-clock" class="mono muted"></span>
+  </div>
+
+  <div class="kpis" id="kpis">
+    <div class="kpi" data-k="running"><span class="kpi-label"><span class="dot dot-good"></span>走行</span><span class="kpi-num mono" id="kpi-running">–</span></div>
+    <div class="kpi" data-k="stopped"><span class="kpi-label"><span class="dot dot-warn"></span>停止</span><span class="kpi-num mono" id="kpi-stopped">–</span></div>
+    <div class="kpi" data-k="sos"><span class="kpi-label"><span class="dot dot-critical"></span>SOS</span><span class="kpi-num mono" id="kpi-sos">–</span></div>
+    <div class="kpi" data-k="lost"><span class="kpi-label"><span class="dot dot-lost"></span>未受信</span><span class="kpi-num mono" id="kpi-lost">–</span></div>
+  </div>
+
+  <div id="sos-banner" hidden>
+    <span class="sos-icon">!</span> SOS対応中 <span id="sos-banner-cars"></span>
+  </div>
+
+  <div class="demo-controls" title="モックアップ専用のデモ操作(実装には存在しません)">
+    <span class="demo-tag">デモ操作</span>
+    <button class="btn" id="btn-play">⏸ 一時停止</button>
+    <button class="btn" id="btn-x1">×1</button>
+    <button class="btn" id="btn-x4">×4</button>
+    <button class="btn" id="btn-reset" title="最初から">↺</button>
+    <input type="range" id="scrub" min="0" max="180" step="1" value="0">
+    <span class="mono muted" id="demo-time">0s</span>
+  </div>
+</header>
+
+<main>
+  <div id="map"></div>
+
+  <aside id="side">
+    <div id="side-note">
+      地図に描くのは<b>SSの粗いエリア1枚</b>と<b>S / F / SP の地点</b>だけで、
+      コース(走行ルート)は描かず内部にも持ちません。ピンは全車同じ色で、<b>選択中かどうかだけ</b>を表します。
+      状態・速度・電波はすべてこのパネルとアラート欄に文字で出します。
+      速度の推移は<b>グラフ</b>で示し、グラフを押した時刻の位置だけを地図に<b>1点</b>表示します(走った道筋は描きません)。
+    </div>
+
+    <section id="carlist-wrap">
+      <h2>車両 <span class="muted" id="car-count"></span></h2>
+      <table id="carlist">
+        <thead>
+          <tr><th>No</th><th>状態</th><th class="num">速度</th><th>位置</th><th class="num">最終受信</th><th class="num">停止</th></tr>
+        </thead>
+        <tbody id="carlist-body"></tbody>
+      </table>
+    </section>
+
+    <section id="sel-wrap">
+      <h2>選択中の車両 <span class="muted">(地図の吹き出しの代わり)</span>
+        <button class="btn" id="sel-clear" hidden>選択解除</button></h2>
+      <div id="sel-empty">地図のピン、または上の車両行をクリックしてください。</div>
+      <div id="sel-body">
+        <div id="sel-head"><span id="sel-no"></span><span class="crew" id="sel-crew"></span></div>
+        <dl id="sel-grid">
+          <dt>状態</dt><dd id="sel-status"></dd>
+          <dt>速度</dt><dd id="sel-speed"></dd>
+          <dt>位置</dt><dd id="sel-zone"></dd>
+          <dt>最終受信</dt><dd id="sel-fix"></dd>
+          <dt>停止経過</dt><dd id="sel-stop"></dd>
+        </dl>
+        <div id="spd-wrap">
+          <div id="spd-title">速度の推移 <span class="muted">(SSエリア外のみ・直近120秒・目盛り10秒)</span>
+            <button class="btn" id="spd-clear" hidden>位置表示を消す</button></div>
+          <svg id="spd-chart" viewBox="0 0 320 124" role="img" aria-label="選択中の車両の速度グラフ"></svg>
+          <div id="spd-read"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="alerts-wrap">
+      <h2>アラート <span class="muted">(新しい順)</span></h2>
+      <div id="alert-feed"></div>
+    </section>
+  </aside>
+</main>
+
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="js/course-data.js"></script>
+<script src="js/scenario-data.js"></script>
+<script src="js/ss-area.js"></script>
+<script src="js/sim-engine-after.js"></script>
+<script src="js/organizer-after.js"></script>
+</body>
+</html>

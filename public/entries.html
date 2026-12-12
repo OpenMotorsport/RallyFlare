@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1c5cab">
+<title>エントリーリスト — RallyFlare</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/base.css?v=27">
+<style>
+  /* entries.html — エントリーリスト(ゼッケン登録・参加URL・印刷用シート)。
+   * 入力書式の展開・表示順・参加URLは lib/entry-list.js(テスト済み純粋関数)に委譲する。 */
+  body { max-width: 960px; margin: 0 auto; padding: 24px 20px 60px; }
+  .top { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .top a { font-size: 13px; }
+  .sub { color: var(--ink-2); margin: 4px 0 0; }
+  .panel {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 12px; padding: 18px 20px; margin: 16px 0;
+  }
+  .panel h2 { font-size: 16px; margin-bottom: 10px; }
+  textarea {
+    display: block; width: 100%; min-height: 72px; margin-top: 4px;
+    font: 600 15px var(--font); padding: 9px 12px; resize: vertical;
+    border: 1.5px solid var(--hairline); border-radius: 8px; background: var(--page);
+  }
+  .hint { font-size: 12px; color: var(--ink-2); margin: 6px 0 0; }
+  .preview { margin: 12px 0; font-size: 13px; }
+  .preview .count { font-weight: 700; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; max-height: 160px; overflow: auto; }
+  .chip {
+    font-size: 12px; padding: 1px 8px; border-radius: 999px;
+    background: #e8f1fc; color: #1c5cab; font-weight: 600;
+  }
+  .chip.dup { background: #f1f0ec; color: var(--muted); }
+  .perr { color: var(--st-critical); font-size: 13px; margin: 4px 0 0; padding-left: 18px; }
+  .row-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 12px; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--hairline); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--hairline); vertical-align: middle; }
+  td.no { font-size: 18px; font-weight: 800; white-space: nowrap; }
+  td.url code {
+    display: inline-block; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    vertical-align: middle; background: #f1f0ec; padding: 3px 8px; border-radius: 6px; font-size: 12px;
+  }
+  td.seen { white-space: nowrap; }
+  td.act { white-space: nowrap; text-align: right; }
+  .confirm { display: inline-flex; gap: 6px; align-items: center; color: var(--st-critical); font-weight: 600; }
+  .confirm[hidden], .normal[hidden] { display: none; }
+  .btn.danger { color: var(--st-critical); border-color: var(--st-critical); }
+  .btn.danger-fill { background: var(--st-critical); color: #fff; border-color: var(--st-critical); }
+  .copied { color: var(--st-good); font-size: 12px; margin-left: 4px; }
+  .empty { color: var(--muted); padding: 12px 0; }
+  #msg { margin: 12px 0; padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+  #msg.err { background: #fdf1f1; color: #b3261e; }
+  #msg.ok { background: #eef8ee; color: #067506; }
+  #msg[hidden] { display: none; }
+
+  /* ---- 印刷用シート(1台1枠) ---- */
+  #sheet[hidden] { display: none; }
+  .sheet-cards { font-size: 0; }   /* inline-block の隙間を消す */
+  .card {
+    display: inline-block; vertical-align: top;
+    width: calc(50% - 10px); margin: 5px;
+    border: 1.5px solid var(--ink); border-radius: 10px; padding: 14px;
+    text-align: center; background: #fff; font-size: 14px;
+    break-inside: avoid; page-break-inside: avoid;
+  }
+  .card .c-no { font-size: 64px; font-weight: 900; line-height: 1.05; letter-spacing: 2px; }
+  .card .c-ev { font-size: 14px; font-weight: 600; margin: 4px 0 8px; }
+  .card .c-qr { width: 180px; height: 180px; margin: 0 auto; }
+  .card .c-qr svg { width: 100%; height: 100%; display: block; }
+  .card .c-url { font-size: 10px; word-break: break-all; color: var(--ink-2); margin-top: 6px; }
+  .card .c-note { font-size: 11px; color: var(--ink-2); margin-top: 4px; }
+
+  @media print {
+    body { max-width: none; padding: 0; background: #fff; }
+    .no-print { display: none !important; }
+    #sheet { display: block !important; border: none; padding: 0; margin: 0; }
+    .card { border-color: #000; }
+  }
+</style>
+</head>
+<body>
+
+<div class="no-print">
+  <div class="top">
+    <h1>エントリーリスト</h1>
+    <a href="index.html">← トップへ</a>
+    <a href="guide-driver.html" target="_blank" rel="noopener">競技者向けの使い方(配布用)</a>
+  </div>
+  <p class="sub"><span id="ev-name">–</span> <span class="muted mono" id="ev-code"></span></p>
+
+  <div id="msg" role="status" hidden></div>
+
+  <div id="main" hidden>
+    <div class="panel">
+      <h2>ゼッケンを登録</h2>
+      <label for="spec" class="hint">ゼッケンを , 、 空白 改行 で区切って入力。<b>1-60</b> のように範囲も書けます
+        (<b>01-09</b> は2桁でゼロ埋め)。<b>0</b> と <b>00</b> は別の車です。英字入りのゼッケン(<b>S1</b>、<b>8A</b> など)も可。</label>
+      <textarea id="spec" placeholder="例: 0, 00, 1-60, S1" spellcheck="false"></textarea>
+      <div class="preview" id="preview">
+        <div><span class="count" id="pv-count">0 台</span> <span class="muted" id="pv-note"></span></div>
+        <div class="chips" id="pv-chips"></div>
+        <ul class="perr" id="pv-errors"></ul>
+      </div>
+      <div class="row-actions">
+        <button class="btn-lg" id="btn-add" disabled>登録する</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row-actions" style="justify-content: space-between; margin-bottom: 8px;">
+        <h2 style="margin: 0;">登録済み <span class="muted mono" id="list-count"></span></h2>
+        <span class="row-actions">
+          <button class="btn" id="btn-reload">再読込</button>
+          <button class="btn" id="btn-sheet">印刷用シート</button>
+        </span>
+      </div>
+      <table>
+        <thead><tr><th>ゼッケン</th><th>参加URL</th><th>最終受信</th><th></th></tr></thead>
+        <tbody id="list"></tbody>
+      </table>
+      <div class="empty" id="list-empty" hidden>まだ登録がありません</div>
+      <p class="hint">参加URLは車ごとに異なります。再発行すると古いURL(QR)は使えなくなります。削除した車からの送信は受け付けません(受信済みの位置データは残ります)。</p>
+    </div>
+  </div>
+</div>
+
+<div id="sheet" hidden>
+  <div class="row-actions no-print" style="margin: 16px 0 8px;">
+    <h2 style="margin: 0;">印刷用シート</h2>
+    <button class="btn-lg" id="btn-print">印刷する</button>
+    <button class="btn" id="btn-sheet-close">閉じる</button>
+  </div>
+  <div class="sheet-cards" id="sheet-cards"></div>
+</div>
+
+<script src="lib/entry-list.js?v=27"></script>
+<script src="vendor/qrcode/qrcode.js?v=27"></script>
+<script>
+(function () {
+  "use strict";
+
+  const $ = function (id) { return document.getElementById(id); };
+  const API = "api/";
+  const E = RallyEntryList;
+  const REFRESH_SEC = 30;       // 最終受信の自動更新間隔
+
+  const code = (new URLSearchParams(location.search).get("event") || "").trim().toUpperCase();
+  const st = {
+    code: code,
+    name: "",
+    entries: [],          // API の entries(登録順)
+    parsed: { cars: [], errors: [] },
+    confirm: null,        // 画面内確認中 {car, kind:"remove"|"reissue"}
+    busy: false,
+    seq: 0,               // load / post を始めるたびに増やす(古い load の応答で上書きしない)
+    copied: null,        // 直近にコピーしたゼッケン(表示用)
+    rows: new Map(),      // car → 行ノード一式(使い回す)
+  };
+
+  // ---- メッセージ ------------------------------------------------------------
+  function showMsg(text, kind, linkText, linkHref) {
+    const el = $("msg");
+    el.textContent = text;
+    if (linkText) {
+      el.appendChild(document.createTextNode(" "));
+      const a = document.createElement("a");
+      a.href = linkHref;
+      a.textContent = linkText;
+      el.appendChild(a);
+    }
+    el.className = kind || "";
+    el.hidden = false;
+  }
+  function hideMsg() { $("msg").hidden = true; }
+
+  // ---- API -------------------------------------------------------------------
+  /** → {status, body}。401 はログインへ誘導する。 */
+  async function api(method, query, payload) {
+    const opt = { method: method, credentials: "same-origin" };
+    if (payload) {
+      opt.headers = { "Content-Type": "application/json" };
+      opt.body = JSON.stringify(payload);
+    }
+    const r = await fetch(API + "entries.php" + query, opt);
+    let body = null;
+    try { body = await r.json(); } catch (e) { body = { ok: false, error: "HTTP " + r.status }; }
+    if (r.status === 401) {
+      $("main").hidden = true;
+      showMsg("ログインが必要です。", "err", "トップでログインする", "index.html");
+    }
+    return { status: r.status, body: body || { ok: false, error: "HTTP " + r.status } };
+  }
+
+  // API のエラーコード(docs/auth.md 4.4)→ 利用者向けの文言。知らないコードはそのまま出す。
+  const ERRORS = {
+    "forbidden": "このイベントを編集する権限がありません",
+    "bad origin": "このアドレスからは操作できません(設定の base_url と違う URL で開いています)",
+    "event not found": "イベントが見つかりません",
+    "entry not found": "そのゼッケンは登録されていません(一覧を読み直してください)",
+    "too many entries": "1イベントに登録できるのは 500 台までです",
+    "invalid car number": "ゼッケンの書式が正しくありません(英数字・_・- の12文字まで)",
+    "not configured": "サーバーの設定が済んでいません(管理者に連絡してください)",
+  };
+  function errText(res) {
+    const code = res.body && res.body.error;
+    if (code && ERRORS[code]) return ERRORS[code];
+    if (res.status === 503) return ERRORS["not configured"];
+    return code || "通信エラー";
+  }
+
+  async function load() {
+    if (!/^[A-Z0-9]{4,12}$/.test(st.code)) {
+      showMsg("イベントコードがURLにありません。", "err", "トップへ戻る", "index.html");
+      return;
+    }
+    const mySeq = ++st.seq;
+    let res;
+    try { res = await api("GET", "?event=" + encodeURIComponent(st.code)); }
+    catch (e) { if (mySeq === st.seq) showMsg("通信できません: " + e.message, "err"); return; }
+    // 待っている間に別の load / post が始まっていたら、この応答は古いので捨てる
+    // (再発行の前に出た GET が後から返って、無効になったトークンを表示し直さないように)
+    if (mySeq !== st.seq) return;
+    if (res.status === 401) return;
+    if (!res.body.ok) { $("main").hidden = true; showMsg(errText(res), "err", "トップへ戻る", "index.html"); return; }
+    st.name = res.body.name || st.code;
+    $("ev-name").textContent = st.name;
+    $("ev-code").textContent = st.code;
+    document.title = "エントリーリスト — " + st.name + " — RallyFlare";
+    if ($("main").hidden) { $("main").hidden = false; hideMsg(); }
+    setEntries(res.body.entries || []);
+  }
+
+  async function post(action, payload, okText) {
+    if (st.busy) return null;
+    st.busy = true;
+    st.seq++;
+    let res = null;
+    try {
+      res = await api("POST", "?a=" + action, Object.assign({ event: st.code }, payload));
+      if (res.status === 401) return null;
+      if (res.body.ok) {
+        setEntries(res.body.entries || []);
+        if (okText) showMsg(okText(res.body), "ok");
+      } else {
+        showMsg(errText(res), "err");
+      }
+    } catch (e) {
+      showMsg("通信できません: " + e.message, "err");
+    } finally {
+      st.busy = false;
+    }
+    return res;
+  }
+
+  function setEntries(entries) {
+    st.entries = entries;
+    if (st.confirm && !entries.some(function (x) { return x.car === st.confirm.car; })) st.confirm = null;
+    renderList();
+    renderPreview();
+    if (!$("sheet").hidden) renderSheet();
+  }
+
+  function sortedEntries() {
+    return st.entries.slice().sort(function (a, b) { return E.compareCarNo(a.car, b.car); });
+  }
+  function urlOf(e) { return E.driverUrl(location.href, st.code, e.car, e.token); }
+
+  // ---- 入力のプレビュー --------------------------------------------------------
+  function renderPreview() {
+    const p = st.parsed = E.parseEntrySpec($("spec").value);
+    const have = new Set(st.entries.map(function (x) { return x.car; }));
+    const fresh = p.cars.filter(function (c) { return !have.has(c); });
+    $("pv-count").textContent = p.cars.length + " 台";
+    $("pv-note").textContent = p.cars.length === 0 ? "" :
+      "(新規 " + fresh.length + " 台" + (p.cars.length > fresh.length ? "・登録済み " + (p.cars.length - fresh.length) + " 台はそのまま" : "") + ")";
+
+    const chips = $("pv-chips");
+    chips.textContent = "";
+    const frag = document.createDocumentFragment();
+    p.cars.forEach(function (c) {
+      const s = document.createElement("span");
+      s.className = "chip mono" + (have.has(c) ? " dup" : "");
+      s.textContent = c;
+      frag.appendChild(s);
+    });
+    chips.appendChild(frag);
+
+    const ul = $("pv-errors");
+    ul.textContent = "";
+    p.errors.forEach(function (m) {
+      const li = document.createElement("li");
+      li.textContent = m;
+      ul.appendChild(li);
+    });
+    $("btn-add").disabled = p.errors.length > 0 || fresh.length === 0;
+  }
+
+  $("spec").addEventListener("input", renderPreview);
+
+  $("btn-add").addEventListener("click", async function () {
+    const p = E.parseEntrySpec($("spec").value);
+    if (p.errors.length || p.cars.length === 0) return;
+    const res = await post("add", { cars: p.cars }, function (b) { return b.added + " 台を登録しました"; });
+    if (res && res.body.ok) { $("spec").value = ""; renderPreview(); }
+  });
+
+  // ---- 一覧(行ノードを使い回し、変わったセルだけ更新。クリックは親へ委譲) ------------
+  function seenText(t) {
+    if (t === null || t === undefined) return "未受信";
+    const ago = Math.max(0, Math.round((Date.now() - t) / 1000));
+    const clock = new Date(t).toLocaleTimeString("ja-JP");
+    if (ago < 60) return clock + "(" + ago + "秒前)";
+    if (ago < 3600) return clock + "(" + Math.floor(ago / 60) + "分前)";
+    const d = new Date(t);
+    return (d.getMonth() + 1) + "/" + d.getDate() + " " + clock;
+  }
+
+  function setText(el, s) { if (el.textContent !== s) el.textContent = s; }
+
+  function btn(text, action, cls) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn" + (cls ? " " + cls : "");
+    b.dataset.action = action;
+    b.textContent = text;
+    return b;
+  }
+
+  function makeRow(car) {
+    const tr = document.createElement("tr");
+    tr.dataset.car = car;
+    const no = document.createElement("td"); no.className = "no mono";
+    const url = document.createElement("td"); url.className = "url";
+    const codeEl = document.createElement("code");
+    const copied = document.createElement("span"); copied.className = "copied";
+    url.appendChild(codeEl); url.appendChild(document.createTextNode(" "));
+    url.appendChild(btn("コピー", "copy")); url.appendChild(copied);
+    const seen = document.createElement("td"); seen.className = "seen mono";
+    const act = document.createElement("td"); act.className = "act";
+    const normal = document.createElement("span"); normal.className = "normal row-actions";
+    normal.style.justifyContent = "flex-end";
+    normal.appendChild(btn("再発行", "ask-reissue"));
+    normal.appendChild(btn("削除", "ask-remove", "danger"));
+    const confirm = document.createElement("span"); confirm.className = "confirm";
+    const q = document.createElement("span");
+    confirm.appendChild(q);
+    const yes = btn("", "yes", "danger-fill");
+    confirm.appendChild(yes);
+    confirm.appendChild(btn("やめる", "no"));
+    act.appendChild(normal); act.appendChild(confirm);
+    tr.appendChild(no); tr.appendChild(url); tr.appendChild(seen); tr.appendChild(act);
+    no.textContent = "#" + car;
+    return { tr: tr, code: codeEl, copied: copied, seen: seen, normal: normal, confirm: confirm, q: q, yes: yes };
+  }
+
+  function renderList() {
+    const list = sortedEntries();
+    const tbody = $("list");
+    const keep = new Set(list.map(function (e) { return e.car; }));
+    st.rows.forEach(function (row, car) {
+      if (!keep.has(car)) { row.tr.remove(); st.rows.delete(car); }
+    });
+    let prev = null;
+    list.forEach(function (e) {
+      let row = st.rows.get(e.car);
+      if (!row) { row = makeRow(e.car); st.rows.set(e.car, row); }
+      setText(row.code, urlOf(e));
+      if (row.code.title !== row.code.textContent) row.code.title = row.code.textContent;
+      setText(row.copied, st.copied === e.car ? "コピーしました" : "");
+      setText(row.seen, seenText(e.lastSeen));
+      const c = st.confirm && st.confirm.car === e.car ? st.confirm.kind : null;
+      row.normal.hidden = !!c;
+      row.confirm.hidden = !c;
+      if (c) {
+        setText(row.q, c === "remove" ? "削除しますか?" : "URLを作り直しますか?(古いURLは無効)");
+        setText(row.yes, c === "remove" ? "削除する" : "再発行する");
+      }
+      // 位置が変わったノードだけ動かす
+      const want = prev ? prev.nextSibling : tbody.firstChild;
+      if (want !== row.tr) tbody.insertBefore(row.tr, want);
+      prev = row.tr;
+    });
+    $("list-empty").hidden = list.length > 0;
+    $("list-count").textContent = list.length ? list.length + " 台" : "";
+    $("btn-sheet").disabled = list.length === 0;
+  }
+
+  async function copyUrl(car) {
+    const e = st.entries.find(function (x) { return x.car === car; });
+    if (!e) return;
+    const url = urlOf(e);
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch (err) {
+      // クリップボード API が使えない環境: URL を選択状態にして手でコピーしてもらう
+      const row = st.rows.get(car);
+      if (row) {
+        const range = document.createRange();
+        range.selectNodeContents(row.code);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      }
+      showMsg("自動でコピーできませんでした。選択されたURLをコピーしてください", "err");
+      return;
+    }
+    st.copied = car;
+    renderList();
+  }
+
+  // 一覧は使い回したノードに click を委譲(クリップボードへの書き込みはタッチでは click でしか許されない)
+  $("list").addEventListener("click", function (ev) {
+    const b = ev.target.closest("button[data-action]");
+    if (!b) return;
+    const tr = b.closest("tr");
+    const car = tr && tr.dataset.car;
+    if (car === undefined) return;
+    const a = b.dataset.action;
+    if (a === "copy") { copyUrl(car); return; }
+    if (a === "ask-remove" || a === "ask-reissue") {
+      st.confirm = { car: car, kind: a === "ask-remove" ? "remove" : "reissue" };
+      renderList();
+      return;
+    }
+    if (a === "no") { st.confirm = null; renderList(); return; }
+    if (a === "yes" && st.confirm && st.confirm.car === car) {
+      const kind = st.confirm.kind;
+      st.confirm = null;
+      renderList();
+      if (kind === "remove") post("remove", { cars: [car] }, function () { return "#" + car + " を削除しました"; });
+      else post("reissue", { car: car }, function () { return "#" + car + " の参加URLを作り直しました(古いURLは使えません)"; });
+    }
+  });
+
+  $("btn-reload").addEventListener("click", load);
+
+  // ---- 印刷用シート ----------------------------------------------------------------
+  function qrSvg(text) {
+    const qr = qrcode(0, "M");
+    qr.addData(text);
+    qr.make();
+    // 生成される SVG は QR のモジュールだけ(利用者由来の文字列を含まない)
+    return qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true });
+  }
+
+  function renderSheet() {
+    const box = $("sheet-cards");
+    box.textContent = "";
+    const frag = document.createDocumentFragment();
+    sortedEntries().forEach(function (e) {
+      const url = urlOf(e);
+      const card = document.createElement("div"); card.className = "card";
+      const no = document.createElement("div"); no.className = "c-no mono"; no.textContent = e.car;
+      const ev = document.createElement("div"); ev.className = "c-ev"; ev.textContent = st.name;
+      const qr = document.createElement("div"); qr.className = "c-qr"; qr.innerHTML = qrSvg(url);
+      const u = document.createElement("div"); u.className = "c-url"; u.textContent = url;
+      const note = document.createElement("div"); note.className = "c-note";
+      note.textContent = "スマホのカメラで読み取って開いてください";
+      card.appendChild(no); card.appendChild(ev); card.appendChild(qr); card.appendChild(u); card.appendChild(note);
+      frag.appendChild(card);
+    });
+    box.appendChild(frag);
+  }
+
+  $("btn-sheet").addEventListener("click", function () {
+    renderSheet();
+    $("sheet").hidden = false;
+    $("sheet").scrollIntoView();
+  });
+  $("btn-sheet-close").addEventListener("click", function () { $("sheet").hidden = true; });
+  $("btn-print").addEventListener("click", function () { window.print(); });
+  // 一覧から直接印刷しても(Ctrl+P)シートが出るように
+  window.addEventListener("beforeprint", function () { if ($("sheet").hidden) renderSheet(); });
+
+  // ---- 起動 ---------------------------------------------------------------------------
+  renderPreview();
+  load();
+  setInterval(function () { if (!document.hidden && !$("main").hidden && !st.busy) load(); }, REFRESH_SEC * 1000);
+
+  // ---- 検証用フック(__rallyIndex / __rallyDriver と同じ流儀) ----------------------------
+  window.__rallyEntries = {
+    load: load,
+    setSpec: function (text) { $("spec").value = text; renderPreview(); return st.parsed; },
+    add: function (cars) { return post("add", { cars: cars }); },
+    remove: function (cars) { return post("remove", { cars: cars }); },
+    reissue: function (car) { return post("reissue", { car: car }); },
+    urlOf: function (car) { const e = st.entries.find(function (x) { return x.car === car; }); return e ? urlOf(e) : null; },
+    renderSheet: renderSheet,
+    get entries() { return st.entries; },
+    get parsed() { return st.parsed; },
+    st: st,
+  };
+})();
+</script>
+</body>
+</html>

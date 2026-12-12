@@ -1,0 +1,1390 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1c5cab">
+<title>ラリー管制コンソール — RallyFlare</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css?v=27">
+<link rel="stylesheet" href="css/base.css?v=27">
+<style>
+  /* console.html — 管制コンソール(PC想定 1366px〜)。
+   * 版面はこのファイル内で完結し、色などのトークンだけ base.css から受ける。
+   * バッジ/ボタン/mono/muted と @keyframes pulse は base.css が供給する。
+   *
+   * 【守ること】(docs/design-constraints.md)
+   *  - 地図に走行ルート(線・点列)を描かない。SS は粗いエリア(面)で、全エリア同じ見た目
+   *  - 車両ピンに状態を持たせない。ピンが表すのは「選択中かどうか」だけ
+   *  - 状態・速度・電波は地図の外(一覧・選択中パネル・アラート欄)に文字で出す */
+  html, body { height: 100%; overflow: hidden; }
+
+  /* ---- ヘッダー ---- */
+  #topbar {
+    display: flex; align-items: center; gap: 16px;
+    height: 52px; padding: 0 12px;
+    background: var(--surface-1); border-bottom: 1px solid var(--hairline);
+  }
+  #topbar.sos-active { box-shadow: inset 0 -3px 0 var(--st-critical); }
+  .brand { display: flex; align-items: baseline; gap: 6px; }
+  .brand-mark { font-weight: 800; font-size: 17px; letter-spacing: 0.5px; }
+  .brand-sub { font-size: 13px; color: var(--ink-2); }
+  .event { display: flex; flex-direction: column; line-height: 1.2; min-width: 180px; }
+  #event-name { font-weight: 600; font-size: 13px; }
+  #event-clock { font-size: 12px; }
+
+  /* KPI(状態別台数) */
+  .kpis { display: flex; gap: 8px; }
+  .kpi {
+    display: flex; align-items: center; gap: 7px;
+    padding: 4px 10px; border: 1px solid var(--border);
+    border-radius: var(--radius); background: var(--page);
+  }
+  .kpi-label { font-size: 12px; color: var(--ink-2); display: inline-flex; align-items: center; gap: 5px; }
+  .kpi-num { font-size: 18px; font-weight: 700; min-width: 1.2em; text-align: right; }
+  .kpi .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .dot-good { background: var(--st-good); }
+  .dot-warn { background: var(--st-warn); border-radius: 2px !important; }
+  .dot-critical { background: var(--st-critical); }
+  .dot-lost { background: transparent; border: 2px dashed var(--st-lost); }
+  .kpi.alert-on { border-color: var(--st-critical); background: #fdf1f1; }
+
+  /* SOSバナー */
+  #sos-banner {
+    display: flex; align-items: center; gap: 6px;
+    padding: 4px 12px; border-radius: var(--radius);
+    background: var(--st-critical); color: #fff; font-weight: 700;
+    animation: pulse 1.2s infinite;
+  }
+  #sos-banner[hidden] { display: none; }
+  .sos-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; color: var(--st-critical); font-weight: 900; font-size: 12px;
+  }
+
+  /* 接続状態 */
+  .conn { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); }
+  .conn .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--st-good); }
+  .conn.err .dot { background: var(--st-critical); }
+
+  /* ---- 本体レイアウト ---- */
+  main { display: grid; grid-template-columns: 1fr 430px; height: calc(100% - 52px); }
+  #map { height: 100%; background: #e8e6df; }
+  /* 車両リストは残りの高さに収めてスクロールさせる(選択中パネルの速度グラフと
+     アラート欄が画面外へ押し出されないように) */
+  #side {
+    display: grid; grid-template-rows: auto minmax(150px, 1fr) auto minmax(120px, 0.8fr);
+    border-left: 1px solid var(--hairline); background: var(--surface-1); overflow: hidden;
+  }
+  #side h2 { font-size: 13px; color: var(--ink-2); padding: 8px 12px 4px; }
+
+  #notrack {
+    position: absolute; z-index: 1000; top: 60px; left: 50%; transform: translateX(-50%);
+    background: #fdf3d7; border: 1px solid #e0c368; color: #6b4d00;
+    border-radius: 8px; padding: 8px 16px; font-size: 13px; max-width: 80%;
+  }
+  #notrack a { color: inherit; font-weight: 700; }
+  #notrack[hidden] { display: none; }
+
+  .share-box { font-size: 11.5px; color: var(--ink-2); padding: 6px 12px; border-bottom: 1px solid var(--hairline); }
+  .share-box code { user-select: all; background: #f1f0ec; padding: 1px 5px; border-radius: 4px; }
+
+  /* ---- 車両リスト ---- */
+  #carlist-wrap { border-bottom: 1px solid var(--hairline); overflow-y: auto; min-height: 0; }
+  #carlist { width: 100%; border-collapse: collapse; font-size: 13px; }
+  #carlist th {
+    text-align: left; font-size: 11px; font-weight: 600; color: var(--muted);
+    padding: 2px 8px; border-bottom: 1px solid var(--hairline);
+  }
+  #carlist thead th { position: sticky; top: 0; background: var(--surface-1); z-index: 1; }
+  #carlist th.num, #carlist td.num { text-align: right; }
+  #carlist td { padding: 3px 8px; border-bottom: 1px solid #f1f0ec; }
+  #carlist tbody tr { cursor: pointer; }
+  #carlist tbody tr:hover { background: #f4f3ef; }
+  #carlist td.no { font-weight: 700; }
+  #carlist tr.row-sos { background: #fdf1f1; }
+  #carlist tr.row-warn { background: #fdf8ec; }
+  #carlist tr.row-lost td { color: var(--ink-2); }
+  #carlist tbody tr.sel { outline: 2px solid var(--ink); outline-offset: -2px; }
+
+  /* ---- 選択中の車両(地図の吹き出しの代わり) ---- */
+  #sel-wrap { border-bottom: 1px solid var(--hairline); padding-bottom: 8px; }
+  #sel-wrap h2 { display: flex; align-items: baseline; gap: 8px; }
+  #sel-clear { margin-left: auto; font-size: 11.5px; padding: 2px 9px; }
+  #sel-clear[hidden] { display: none; }
+  #sel-empty { padding: 2px 12px 4px; font-size: 12px; color: var(--muted); }
+  #sel-empty[hidden] { display: none; }
+  #sel-body { padding: 0 12px; display: none; }
+  #sel-body.on { display: block; }
+  #sel-head { font-size: 14px; font-weight: 700; margin-bottom: 4px; }
+  #sel-grid { display: grid; grid-template-columns: auto 1fr auto 1fr; gap: 2px 10px; font-size: 12.5px; margin: 0; }
+  #sel-grid dt { color: var(--muted); }
+  #sel-grid dd { margin: 0; }
+
+  /* ---- 速度グラフ(地図の外) ----
+     走行軌跡を地図に描く代わり。速度の表現はこのグラフだけが持つ。 */
+  #spd-wrap { margin-top: 8px; border-top: 1px dashed var(--hairline); padding-top: 6px; }
+  #spd-title { display: flex; align-items: baseline; gap: 6px; font-size: 12px; font-weight: 700; flex-wrap: wrap; }
+  #spd-title .muted { font-weight: 400; font-size: 11px; }
+  #spd-btns { margin-left: auto; display: flex; gap: 4px; }
+  #spd-btns .btn { font-size: 11px; padding: 1px 8px; }
+  #spd-btns .btn[hidden] { display: none; }
+  #spd-chart { display: block; width: 100%; height: auto; margin-top: 2px; cursor: crosshair; touch-action: none; user-select: none; }
+  #spd-chart text { font: 9px var(--font); fill: var(--muted); }
+  #spd-read { font-size: 11.5px; color: var(--ink-2); min-height: 1.5em; }
+  #spd-read b { color: var(--ink); }
+
+  /* ---- アラートフィード ---- */
+  #alerts-wrap { display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+  #alert-feed { overflow-y: auto; padding: 0 8px 12px; }
+  .alert {
+    display: grid; grid-template-columns: 46px 1fr; gap: 2px 8px;
+    padding: 7px 8px; margin-bottom: 6px;
+    border: 1px solid var(--border); border-left-width: 4px; border-radius: 6px;
+    background: var(--page); cursor: pointer;
+  }
+  .alert .a-clock { grid-row: span 2; font-size: 11px; color: var(--muted); padding-top: 2px; }
+  .alert .a-head { font-weight: 700; font-size: 13px; display: flex; gap: 6px; align-items: center; }
+  .alert .a-text { font-size: 12px; color: var(--ink-2); grid-column: 2; }
+  .alert .a-icon { font-size: 11px; }
+  .alert .a-proto { grid-column: 2; margin-top: 4px; }
+  .alert .proto-copy { padding: 2px 8px; font-size: 11px; }
+  .alert.lv-sos { border-left-color: var(--st-critical); background: #fdf1f1; }
+  .alert.lv-critical { border-left-color: var(--st-critical); }
+  .alert.lv-warn { border-left-color: var(--st-warn); }
+  .alert.lv-caution { border-left-color: var(--st-serious); }
+  .alert.lv-info { border-left-color: var(--muted); }
+  .alert.lv-ok { border-left-color: var(--st-good); }
+  .alert.fresh { animation: flash 1.2s ease-out; }
+  @keyframes flash { 0% { background: #fff3cd; } 100% { background: var(--page); } }
+
+  /* ---- 地図: SSエリア(唯一のコース地理データ。全エリア同じ見た目) ---- */
+  /* ---- リプレイ(?replay=1 のときだけ出る。ライブと見間違えないよう帯の色を変える) ---- */
+  #replay-bar {
+    display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 12px;
+    background: #2f3a4a; color: #fff; font-size: 13px;
+  }
+  #replay-bar[hidden] { display: none; }
+  #replay-bar > * { white-space: nowrap; flex-shrink: 0; }
+  body.replay main { height: calc(100% - 52px - 46px); }
+  #replay-bar .rp-tag { font-weight: 800; background: #ffd24a; color: #2f3a4a; padding: 2px 8px; border-radius: 4px; }
+  #replay-bar button, #replay-bar select {
+    font: 600 13px var(--font); padding: 5px 10px; border-radius: 6px; cursor: pointer;
+    background: #fff; color: #2f3a4a; border: none;
+  }
+  #replay-bar button:disabled { opacity: 0.5; cursor: default; }
+  #rp-play { min-width: 96px; }
+  #rp-slider { flex: 1 1 80px; min-width: 80px; }
+  #rp-time { text-align: right; }
+  #replay-bar a { color: #cfe3ff; }
+  #rp-live-sos {
+    background: var(--st-critical); color: #fff; font-weight: 800; padding: 4px 10px; border-radius: 6px;
+    text-decoration: none; animation: pulse 1s infinite;
+  }
+  #rp-live-sos[hidden] { display: none; }
+  /* 速度超過一覧(右パネルに重ねる。地図の上には出さない) */
+  #side { position: relative; }
+  #spd-list {
+    position: absolute; inset: 0; z-index: 5; background: var(--surface-1);
+    display: flex; flex-direction: column; padding: 10px 12px; gap: 8px;
+  }
+  #spd-list[hidden] { display: none; }
+  #spd-list h2 { font-size: 14px; display: flex; align-items: center; gap: 8px; margin: 0; }
+  #spd-list h2 .sp { margin-left: auto; display: flex; gap: 6px; }
+  #spd-list .note { font-size: 11.5px; color: var(--ink-2); }
+  #spd-list .scroll { overflow: auto; flex: 1; border: 1px solid var(--hairline); border-radius: 6px; }
+  #spd-list table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  #spd-list th { position: sticky; top: 0; background: #f1f0ec; text-align: left; padding: 5px 8px; font-size: 11.5px; }
+  #spd-list td { padding: 5px 8px; border-top: 1px solid var(--hairline); }
+  #spd-list tbody tr { cursor: pointer; }
+  #spd-list tbody tr:hover { background: #f6f5f0; }
+  #spd-list .num { text-align: right; }
+
+  /* 表示範囲ボタン(地図の左下)。押したボタンに「選択中」の見た目は付けない(SS エリアを識別表示しないため) */
+  .view-jump { display: flex; flex-wrap: wrap; gap: 4px; max-width: 320px; }
+  .view-jump button {
+    font: 600 12px var(--font); padding: 5px 9px; border-radius: 6px; cursor: pointer;
+    background: #fff; color: var(--ink); border: 1px solid rgba(0, 0, 0, 0.3);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  }
+  .view-jump button:hover { background: #f1f0ec; }
+  .smooth-toggle {
+    display: flex; align-items: center; gap: 6px; margin-top: 4px; padding: 4px 8px; width: fit-content;
+    background: #fff; border: 1px solid rgba(0,0,0,0.25); border-radius: 6px; font: 600 12px var(--font); cursor: pointer;
+  }
+  .smooth-toggle input { margin: 0; }
+  .ss-area-label {
+    background: none !important; border: none !important; box-shadow: none !important;
+    font: 700 11px/1.2 var(--font); color: #b34a1a;
+    text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; white-space: nowrap;
+  }
+
+  /* ---- 地図: POI(地点)。互いに線で結ばない ----
+     色分けは固定地点の見分けやすさのため。車両の状態とは無関係。 */
+  .poi-badge {
+    display: flex; align-items: center; justify-content: center;
+    width: 20px !important; height: 20px !important;
+    border-radius: 4px; background: #52514e; border: 2px solid #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    font: 700 10px/1 var(--font); color: #fff; white-space: nowrap;
+  }
+  .poi-badge.tone-ss { background: #b34a1a; }   /* SSスタート / フィニッシュ */
+  .poi-badge.tone-base { background: #5a4fc4; } /* サービスパーク。車両ピンの灰と紛れないよう藍 */
+
+  /* ---- 地図: 車両ピン(状態を持たせない) ---- */
+  .car-pin {
+    display: flex; align-items: center; justify-content: center;
+    width: 26px !important; height: 26px !important;
+    border-radius: 50%; border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+    font: 700 12px/1 var(--font); color: #fff;
+    background: #52514e; /* 全車共通。走行状態・電波の受信状況とは無関係 */
+  }
+  /* 選択中であることだけを表す(リングと枠の太さ)。車両の状態とは無関係 */
+  .car-pin.sel {
+    border-width: 3px;
+    box-shadow: 0 0 0 3px #fff, 0 0 0 6px rgba(11, 11, 11, 0.6), 0 2px 6px rgba(0, 0, 0, 0.45);
+  }
+  /* マーカー移動を滑らかに(1秒毎の更新の間をつなぐ) */
+  .leaflet-marker-icon.car-pin { transition: transform 0.9s linear; }
+
+  /* ---- 地図: グラフで押した時刻の位置(常に1点だけ・中立の印) ---- */
+  .hist-point { background: none !important; border: none !important; }
+  .hist-point i {
+    display: block; width: 14px; height: 14px; margin: 2px;
+    background: #ffd24a; border: 2.5px solid #0b0b0b; transform: rotate(45deg);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  }
+  .hist-point span {
+    position: absolute; left: 24px; top: 1px; white-space: nowrap;
+    font: 700 11px/1.4 var(--font); color: #0b0b0b;
+    background: rgba(255, 255, 255, 0.92); border: 1px solid #0b0b0b; border-radius: 3px; padding: 0 5px;
+  }
+
+  /* ---- ログイン(URLパラメータ未指定時のフォールバック) ---- */
+  #login {
+    position: fixed; inset: 0; background: var(--page); z-index: 3000;
+    display: flex; align-items: center; justify-content: center;
+  }
+  #login[hidden] { display: none; }
+  #login .box {
+    width: 360px; background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 12px;
+  }
+  #login label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+  #login input {
+    display: block; width: 100%; margin-top: 4px; font: 600 16px var(--font);
+    padding: 8px 10px; border: 1.5px solid var(--hairline); border-radius: 8px; background: var(--page);
+  }
+</style>
+</head>
+<body>
+
+<div id="login" hidden>
+  <div class="box">
+    <h2 style="font-size:16px">ラリー管制コンソール</h2>
+    <label>イベントコード<input id="lg-event" placeholder="例: ABC234" autocapitalize="characters"></label>
+    <label>主催者キー<input id="lg-key" placeholder="イベント作成時に発行されたキー"></label>
+    <div class="err" id="lg-err"></div>
+    <button class="btn active" id="lg-open" style="padding:10px">開く</button>
+  </div>
+</div>
+
+<header id="topbar">
+  <div class="brand">
+    <span class="brand-mark">RallyFlare</span>
+    <span class="brand-sub">ラリー管制</span>
+  </div>
+  <div class="event">
+    <span id="event-name">–</span>
+    <span id="event-clock" class="mono muted"></span>
+  </div>
+
+  <div class="kpis" id="kpis">
+    <div class="kpi" data-k="running"><span class="kpi-label"><span class="dot dot-good"></span>走行</span><span class="kpi-num mono" id="kpi-running">–</span></div>
+    <div class="kpi" data-k="stopped"><span class="kpi-label"><span class="dot dot-warn"></span>停止</span><span class="kpi-num mono" id="kpi-stopped">–</span></div>
+    <div class="kpi" data-k="sos"><span class="kpi-label"><span class="dot dot-critical"></span>SOS</span><span class="kpi-num mono" id="kpi-sos">–</span></div>
+    <div class="kpi" data-k="lost"><span class="kpi-label"><span class="dot dot-lost"></span>未受信</span><span class="kpi-num mono" id="kpi-lost">–</span></div>
+  </div>
+
+  <div id="sos-banner" hidden>
+    <span class="sos-icon">!</span> SOS対応中 <span id="sos-banner-cars"></span>
+  </div>
+
+  <div class="conn" id="conn"><span class="dot"></span><span id="conn-text">接続中…</span></div>
+</header>
+
+<div id="replay-bar" hidden>
+  <span class="rp-tag">リプレイ</span>
+  <button id="rp-play" type="button" disabled>▶ 再生</button>
+  <select id="rp-speed" aria-label="再生速度">
+    <option value="1">×1</option><option value="5">×5</option><option value="10" selected>×10</option>
+    <option value="30">×30</option><option value="60">×60</option><option value="120">×120</option>
+  </select>
+  <button id="rp-back" type="button" disabled>−1分</button>
+  <button id="rp-fwd" type="button" disabled>+1分</button>
+  <input id="rp-slider" type="range" min="0" max="0" step="1000" value="0" disabled aria-label="再生位置">
+  <span id="rp-time" class="mono">読み込み中…</span>
+  <button id="rp-speeding" type="button" disabled>速度超過一覧</button>
+  <a id="rp-live-sos" target="_blank" rel="noopener" hidden></a>
+  <a id="rp-live" target="_blank" rel="noopener">ライブを開く</a>
+</div>
+
+<main>
+  <div id="map">
+    <div id="notrack" hidden>コース未登録 — <a id="setup-link" href="#">コース登録画面</a>で SS エリアを囲むと、SS 内外の判定(SS 内停止の段階通知・SS 外の速度監視)が有効になります</div>
+  </div>
+
+  <aside id="side">
+    <div id="spd-list" hidden>
+      <h2>速度超過一覧 <span class="muted" id="spd-list-count"></span>
+        <span class="sp"><button class="btn" id="spd-list-csv" type="button">CSV で保存</button>
+        <button class="btn" id="spd-list-close" type="button">閉じる</button></span></h2>
+      <div class="note" id="spd-list-note"></div>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>No</th><th>開始</th><th>終了</th><th class="num">継続</th><th class="num">最高速度</th></tr></thead>
+          <tbody id="spd-list-body"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="share-box" id="share-box"></div>
+    <section id="carlist-wrap">
+      <h2>車両 <span class="muted" id="car-count"></span></h2>
+      <table id="carlist">
+        <thead>
+          <tr><th>No</th><th>状態</th><th class="num">速度</th><th>位置</th><th class="num">最終受信</th><th class="num">停止</th></tr>
+        </thead>
+        <tbody id="carlist-body"></tbody>
+      </table>
+    </section>
+
+    <section id="sel-wrap">
+      <h2>選択中の車両
+        <button class="btn" id="sel-clear" type="button" hidden>選択解除</button></h2>
+      <div id="sel-empty">地図のピン、車両の行、またはアラートを押すと、ここに詳細を表示します。</div>
+      <div id="sel-body">
+        <div id="sel-head" class="mono"></div>
+        <dl id="sel-grid">
+          <dt>状態</dt><dd id="sel-status"></dd>
+          <dt>速度</dt><dd id="sel-speed"></dd>
+          <dt>位置</dt><dd id="sel-zone"></dd>
+          <dt>最終受信</dt><dd id="sel-fix"></dd>
+          <dt>停止経過</dt><dd id="sel-stop"></dd>
+        </dl>
+        <div id="spd-wrap">
+          <div id="spd-title">速度の推移 <span class="muted" id="spd-sub"></span>
+            <span id="spd-btns">
+              <button class="btn" id="spd-follow" type="button" hidden>現在に戻す</button>
+              <button class="btn" id="spd-clear" type="button" hidden>位置表示を消す</button>
+            </span></div>
+          <svg id="spd-chart" viewBox="0 0 320 124" role="img" aria-label="選択中の車両の速度グラフ"></svg>
+          <div id="spd-read"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="alerts-wrap">
+      <h2>アラート <span class="muted">(新しい順)</span></h2>
+      <div id="alert-feed"></div>
+    </section>
+  </aside>
+</main>
+
+<script src="vendor/leaflet/leaflet.js?v=27"></script>
+<script src="lib/basemap.js?v=27"></script>
+<script src="js/geo.js?v=27"></script>
+<script src="js/detect.js?v=27"></script>
+<script src="lib/console-view.js?v=27"></script>
+<script src="lib/replay.js?v=27"></script>
+<script>
+// console.html 本体。表示投影は RallyConsoleView(lib/console-view.js)へ委譲する。
+// 検証用に window.__rallyConsole フックを公開している。
+// パイプライン: state.php ポーリング → detector.ingestPoint/ingestEvent → 1秒毎に detector.evaluate(now)
+//              → RallyConsoleView 投影 → 一覧/選択中パネル/速度グラフ/KPI/アラート/地図。
+// 手本は対策後モック(mockup/js/organizer-after.js)。地図に載せるのは SS エリア(面)・POI・
+// 状態を持たない車両ピン・グラフで押した時刻の1点だけ(docs/design-constraints.md 条件2・4・6)。
+(function () {
+  "use strict";
+
+  const $ = function (id) { return document.getElementById(id); };
+  const V = RallyConsoleView;
+  // API はこのページと同じ階層の api/(index.html と同じ)。
+  const API = "api/";
+  const POLL_LIVE_MS = 1000;   // ライブの増分ポーリング間隔(1リクエスト数msなので1秒毎でよい)
+  const POLL_REPLAY_MS = 5000; // リプレイ: 開催中の新着の取り込み・読み込み失敗の再試行(急がない)
+
+  // ---- 状態(init/poll/render 間で共有) --------------------------------------
+  let course = null;        // LapGeo コースモデル(SSエリア未登録なら null)
+  let detector = null;      // LapDetect.createDetector(course)
+  let map = null;
+  let fitted = false;
+  let serverOffset = 0;     // serverNow - Date.now()
+  let sinceP = 0, sinceE = 0;
+  let polling = false;      // poll() の多重起動防止(応答が取得間隔より遅れると重複しうる)
+  let lastPollAt = null, pollError = null;
+  let lastState = null;     // 直近の detector.evaluate() 結果
+  const markers = {};       // carNo(string) -> L.marker(状態を持たない)
+  let selected = null;      // 選択中の車両番号(string)。「いま表示している車両」を示すだけ
+  let pin = null;           // 速度グラフの固定窓 { carNo, from, to }(null = 現在に追従)
+  let picked = null;        // グラフで押した時刻の記録 { carNo, t, lat, lon, spdKph }
+  let histMarker = null;    // その位置の地図上の1点
+  let chart = null;         // 直近に描いた速度グラフのモデル(押した位置→時刻の換算に使う)
+  let chartKey = "";
+  let readMsg = "";         // 位置を出せなかった理由(次のグラフ描画で1度だけ表示)
+
+  function estServerNow() { return Date.now() + serverOffset; }
+
+  // ---- リプレイ(?replay=1)。ライブの管制とは別タブで開く想定 --------------------
+  // ライブとの違いは「検知エンジンに何を・いつの時刻として渡すか」だけで、表示(一覧・グラフ・アラート・地図)は共通。
+  // 地図に出すのはライブと同じ「その時刻の各車の位置」だけ。過去の位置を線や点列で残さない。
+  const REPLAY = new URLSearchParams(location.search).get("replay") === "1";
+  const rp = {
+    timeline: [],     // RallyReplay のタイムライン(受信時刻順)
+    player: null,     // RallyReplay.createPlayer
+    range: null,      // { t0, t1 } 受信時刻の範囲
+    cursor: 0,        // 表示中の時刻(受信時刻の軸)
+    playing: false,
+    speed: 10,
+    lastTick: 0,
+    liveDet: null,    // 全データを流し続ける検知エンジン(リプレイ中もライブの SOS を見落とさないため)
+    liveFed: 0,
+    speeding: [],     // 速度超過一覧(開いた時点の全期間)
+  };
+  // 表示上の「現在時刻」。ライブ = サーバー推定時刻、リプレイ = 再生位置
+  function viewNow() { return REPLAY ? rp.cursor : estServerNow(); }
+  function dateTimeStr(ms) {
+    const d = new Date(ms);
+    const p = function (n) { return String(n).padStart(2, "0"); };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+  function clockStr(ms) { return new Date(ms).toLocaleTimeString("ja-JP", { hour12: false }); }
+  function carOf(state, no) {
+    return state ? state.cars.find(function (c) { return String(c.no) === String(no); }) : null;
+  }
+
+  // ---- Playwright / 手動検証フック(index.html の __rallyIndex と同じ流儀) ------
+  window.__rallyConsole = {
+    get detector() { return detector; },   // 検知エンジン(LapDetect)
+    get state() { return lastState; },      // 直近 evaluate() の {cars, alerts, summary}
+    get course() { return course; },
+    get map() { return map; },
+    jumpTo: jumpTo,                          // 表示範囲を合わせる("all" / "area:<id>" / "cars")
+    get sinceP() { return sinceP; },
+    get sinceE() { return sinceE; },
+    get selected() { return selected; },    // 選択中の車両番号(string / null)
+    get picked() { return picked; },        // グラフで押した時刻の記録(null = 地図に1点を出していない)
+    get pin() { return pin; },              // 速度グラフの固定窓(null = 現在に追従)
+    get chart() { return chart; },          // 直近に描いた速度グラフのモデル
+    get histMarker() { return histMarker; },
+    poll: function () { return poll(); },   // 増分ポーリング(Promise)
+    tick: function () { return render(); }, // 時間経過エスカレーション + 再描画。evaluate() の state を返す
+    feed: function (res) { return feed(res); }, // 生レスポンスを直接投入(テスト用)
+    select: function (no) { select(String(no), true); },
+    deselect: function () { deselect(); },
+    pickAt: function (tMs) { return pickTime(tMs); }, // グラフのその時刻を押したのと同じ。"ok"|"ss"|"none"|"nosel"|"nocourse"
+    follow: function () { follow(); },      // 「現在に戻す」
+    get smooth() { return smooth; },
+    setSmooth: function (on) { setSmooth(on); },
+    smoothDelayOf: function (no) { const d = smoothDelay[String(no)]; return d ? d.ms : null; }, // なめらか表示の今の遅延(ms)
+    pinLatLng: function (no) { const m = markers[String(no)]; return m ? [m.getLatLng().lat, m.getLatLng().lng] : null; },
+    // リプレイ(?replay=1 のときだけ意味がある)
+    replay: {
+      get on() { return REPLAY; },
+      get cursor() { return rp.cursor; },
+      get range() { return rp.range; },
+      get playing() { return rp.playing; },
+      get items() { return rp.timeline.length; },
+      seek: function (t) { return rpSeek(t); },
+      play: function () { rpSetPlaying(true); },
+      pause: function () { rpSetPlaying(false); },
+      speeding: function () { return RallyReplay.scanSpeeding(rpMakeDetector, rp.timeline); },
+    },
+  };
+
+  // PWA(http 配信時などは黙って続行)
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("./sw.js").catch(function () {});
+  }
+
+  // ---- ログイン(URLパラメータ or フォーム) --------------------------------
+  const qs = new URLSearchParams(location.search);
+  let EVENT = (qs.get("event") || "").toUpperCase();
+  let KEY = qs.get("key") || "";
+  if (!/^[A-Z0-9]{4,12}$/.test(EVENT) || !KEY) {
+    $("login").hidden = false;
+    if (EVENT) $("lg-event").value = EVENT;
+    $("lg-open").addEventListener("click", function () {
+      const e = $("lg-event").value.trim().toUpperCase();
+      const k = $("lg-key").value.trim();
+      if (!/^[A-Z0-9]{4,12}$/.test(e) || !k) {
+        $("lg-err").textContent = "イベントコードと主催者キーを入力してください";
+        return;
+      }
+      location.search = "?event=" + e + "&key=" + encodeURIComponent(k);
+    });
+    return;
+  }
+
+  // ---- 地図 -------------------------------------------------------------------
+  map = L.map("map", { zoomSnap: 0.25 }).setView([35.0, 137.0], 5);
+  // 背景地図は lib/basemap.js(既定 OpenStreetMap・予備 地理院地図。読めないときは自動で予備へ)
+  const basemap = RallyBasemap.mount(L, map, { storage: window.localStorage, notify: function (msg) { console.warn(msg); } });
+
+  // コース地理データは SS エリア(面)と POI(地点)だけ。線は描かない。
+  // SS エリアは全て同じ見た目にする(エリアごとの色分け・線種の出し分けをしない)。
+  function drawCourse(c) {
+    const bounds = L.latLngBounds([]);
+    c.areas.forEach(function (a) {
+      const poly = L.polygon(a.ring, {
+        color: "#b34a1a", weight: 2, opacity: 0.75, dashArray: "6 4",
+        fillColor: "#eb6834", fillOpacity: 0.10, interactive: false,
+      }).addTo(map);
+      const b = poly.getBounds();
+      bounds.extend(b);
+      L.marker(b.getCenter(), {
+        icon: L.divIcon({ className: "ss-area-label", html: escapeHtml(a.name) + " エリア", iconAnchor: [-6, 6] }),
+        interactive: false,
+      }).addTo(map);
+    });
+    // POI は互いに線で結ばない — 結ぶと経路(走行ルート)に近づく。
+    c.pois.forEach(function (p) {
+      const tone = V.poiTone(p.label);
+      L.marker(p.latlng, {
+        icon: L.divIcon({
+          className: "poi-badge" + (tone ? " tone-" + tone : ""),
+          html: escapeHtml(p.label), iconSize: [20, 20], iconAnchor: [10, 10],
+        }),
+        zIndexOffset: -100,
+      }).addTo(map).bindTooltip(escapeHtml(p.name), { direction: "top", offset: [0, -10] });
+      bounds.extend(p.latlng);
+    });
+    map.fitBounds(bounds.pad(0.2));
+    fitted = true;
+  }
+
+  // 表示範囲ボタン: コース全体 / 各 SS エリア / 全車。押すと地図の表示範囲だけを合わせる。
+  // エリアの塗り・線・ラベルは変えない(どのエリアを見ているかを地図上で強調しない)。
+  function mountViewJump() {
+    const Ctl = L.Control.extend({
+      options: { position: "bottomleft" },
+      onAdd: function () {
+        const box = L.DomUtil.create("div", "view-jump");
+        V.viewTargets(course, []).forEach(function (t) {
+          const b = L.DomUtil.create("button", "", box);
+          b.type = "button";
+          b.textContent = t.label;
+          b.dataset.key = t.key;
+          b.title = t.label + " を表示";
+        });
+        L.DomEvent.disableClickPropagation(box);
+        L.DomEvent.disableScrollPropagation(box);
+        box.addEventListener("click", function (e) {
+          const btn = e.target.closest("button");
+          if (btn) jumpTo(btn.dataset.key);
+        });
+        // なめらか表示の切り替え(ピンの位置だけを少し遅らせて連続して動かす。一覧・アラートは遅らせない)
+        const wrap = L.DomUtil.create("div", "");
+        wrap.appendChild(box);
+        const lab = L.DomUtil.create("label", "smooth-toggle", wrap);
+        const cb = L.DomUtil.create("input", "", lab);
+        cb.type = "checkbox";
+        cb.id = "smooth-toggle";
+        cb.checked = smooth;
+        const txt = L.DomUtil.create("span", "", lab);
+        txt.textContent = "なめらか表示(ピンの位置は数秒〜十数秒前)";
+        lab.title = "走行中の車のピンを少し前の位置で連続して動かします(遅れは位置の届き方に合わせて車ごとに自動で調整。SSエリア内は数秒、SSエリア外は十数秒)。SOS・OK・停止と一覧・アラートは遅らせません。";
+        cb.addEventListener("change", function () { setSmooth(cb.checked); });
+        L.DomEvent.disableClickPropagation(wrap);
+        L.DomEvent.disableScrollPropagation(wrap);
+        return wrap;
+      },
+    });
+    new Ctl().addTo(map);
+  }
+
+  function jumpTo(key) {
+    const cars = lastState ? lastState.cars : [];
+    const t = V.viewTargets(course, cars).filter(function (x) { return x.key === key; })[0];
+    if (!t || t.points.length === 0) return false;
+    map.fitBounds(L.latLngBounds(t.points).pad(0.2), { maxZoom: 16 });
+    fitted = true;
+    return true;
+  }
+
+  // ---- 初期化とポーリング --------------------------------------------------------
+  async function init() {
+    let res;
+    try {
+      res = await fetch(API + "state.php?event=" + EVENT + "&key=" + encodeURIComponent(KEY) + "&init=1")
+        .then(function (r) { return r.json(); });
+    } catch (e) {
+      $("conn").classList.add("err");
+      $("conn-text").textContent = "接続エラー: " + e.message;
+      return;
+    }
+    if (!res.ok) {
+      $("conn").classList.add("err");
+      $("conn-text").textContent = res.error === "invalid organizer key" ? "主催者キーが違います" : (res.error || "接続エラー");
+      return;
+    }
+    serverOffset = res.now - Date.now();
+    $("event-name").textContent = res.name + "(" + EVENT + ")";
+    document.title = res.name + " — ラリー管制 RallyFlare";
+
+    // SSエリアが1つも無い track(旧形式の線だけ等)は buildCourse が null を返す = 未登録扱い
+    course = res.track ? LapGeo.buildCourse(res.track) : null;
+    if (course) {
+      drawCourse(course);
+    } else {
+      $("notrack").hidden = false;
+      $("setup-link").href = "course-setup.html?event=" + EVENT; // コース登録は主催者のログインが必要(キーでは開けない)
+    }
+    // course が null でも createDetector(null) は動く(SS内外の判定なし・速度監視なし)
+    detector = LapDetect.createDetector(course);
+    mountViewJump();
+
+    // 競技者の参加URLはゼッケンごとの参加トークン入り(主催者がエントリー画面で発行)。コードだけのURLでは参加できないので、ここには出さない。
+    $("share-box").innerHTML = "競技者の参加URLは主催者が<a href='entries.html?event=" + EVENT + "'>エントリー</a>で発行(要ログイン) " +
+      "<a href='course-setup.html?event=" + EVENT + "'>コース登録</a>(要ログイン)" +
+      (REPLAY ? "" : " <a target='_blank' rel='noopener' href='console.html?event=" + EVENT + "&key=" + encodeURIComponent(KEY) + "&replay=1'>リプレイ・速度超過一覧</a>");
+
+    if (REPLAY) { await rpInit(); return; }
+
+    feed(res);
+    setInterval(poll, POLL_LIVE_MS);
+    setInterval(render, 1000); // 時間経過エスカレーション(停止/通信途絶)は新規受信が無くても発火する
+    render();
+  }
+
+  // state.php のレスポンスを検知エンジンへ流し込む。id 昇順のまま渡す(latest → points → events)。
+  function feed(res) {
+    if (REPLAY) { rpAppend(res); return; }
+    (res.latest || []).forEach(ingestPointRow);
+    (res.points || []).forEach(ingestPointRow);
+    (res.events || []).forEach(function (r) {
+      // イベント行(8要素): [id, car, t, type, lat, lon, payload, received]
+      sinceE = Math.max(sinceE, r[0]);
+      if (detector) detector.ingestEvent(String(r[1]), { t: r[2], type: r[3], lat: r[4], lon: r[5], payload: r[6] });
+    });
+  }
+
+  function ingestPointRow(r) {
+    // 点行(8要素): [id, car, t, lat, lon, spd, acc, received]。spd は m/s(または null)。
+    sinceP = Math.max(sinceP, r[0]);
+    if (detector) detector.ingestPoint(String(r[1]), {
+      t: r[2], lat: r[3], lon: r[4],
+      spdMps: r[5] === null ? undefined : r[5],
+      acc: r[6], received: r[7],
+    });
+  }
+
+  async function poll() {
+    if (polling) return; // 前回の応答待ち中は多重起動しない(遅延回線での since* 二重使用を防ぐ)
+    polling = true;
+    try {
+      const res = await fetch(API + "state.php?event=" + EVENT + "&key=" + encodeURIComponent(KEY) +
+                              "&sinceP=" + sinceP + "&sinceE=" + sinceE)
+        .then(function (r) { return r.json(); });
+      if (!res.ok) throw new Error(res.error || "error");
+      serverOffset = res.now - Date.now();
+      feed(res);
+      lastPollAt = Date.now();
+      pollError = null;
+    } catch (e) {
+      pollError = e.message;
+    } finally {
+      polling = false;
+    }
+  }
+
+  // ---- なめらか表示(任意)。遅らせるのは走行中の車のピンの位置だけ ----------------
+  let smooth = true; // 既定はオン。端末でオフにした場合だけ "0" が保存されている
+  try { smooth = window.localStorage.getItem("rallyflare.smooth") !== "0"; } catch (e) { /* 保存できない環境 */ }
+  let smoothTimer = null;
+  function setSmooth(on) {
+    smooth = !!on;
+    try { window.localStorage.setItem("rallyflare.smooth", smooth ? "1" : "0"); } catch (e) { /* 同上 */ }
+    const cb = $("smooth-toggle");
+    if (cb) cb.checked = smooth;
+    clearInterval(smoothTimer);
+    smoothTimer = smooth ? setInterval(placePins, 100) : null;
+    placePins();
+  }
+  // 地図ピンは位置だけを反映する(状態・速度・電波は地図の外に出す)。
+  // なめらか表示でも、走行中でない車(停止・SOS・OK・未受信)は最新の位置にすぐ置く。
+  // 遅延は車ごと(SSエリア内で逐次送信している車は数秒、10秒バッチの車は十数秒)。
+  // 目標値は記録の届き方から決め(V.smoothDelayTarget)、今の値から少しずつ近づける(V.nextSmoothDelay。ピンを逆戻りさせない)。
+  const smoothDelay = {};   // carNo -> { ms: 今の遅延, at: 更新した表示時刻 }
+  function placePins() {
+    if (!lastState || !detector) return;
+    const now = viewNow();
+    lastState.cars.forEach(function (c) {
+      if (!c.latlng) return;
+      const no = String(c.no);
+      let pos = null;
+      if (smooth && c.status === "running") {
+        const hist = detector.history(no);
+        // リプレイは再生位置までの記録が揃っている(取得の待ちが無い)
+        const want = V.smoothDelayTarget(hist, now, { pollMs: REPLAY ? 0 : POLL_LIVE_MS });
+        const d = smoothDelay[no];
+        const ms = V.nextSmoothDelay(d ? d.ms : null, want, d ? now - d.at : 0);
+        smoothDelay[no] = { ms: ms, at: now };
+        pos = V.smoothPosition(hist, now, ms);
+      }
+      markerFor(no).setLatLng(pos || c.latlng);
+    });
+  }
+
+  // ---- 車両ピン(状態を持たない。表すのは選択中かどうかだけ) ----------------------
+  function markerFor(no) {
+    let m = markers[no];
+    if (!m) {
+      m = L.marker([0, 0], {
+        icon: L.divIcon({ className: "car-pin", html: escapeHtml(no), iconSize: [26, 26], iconAnchor: [13, 13] }),
+      });
+      m.on("click", function () { select(no, true); });
+      m.addTo(map);
+      markers[no] = m;
+    }
+    return m;
+  }
+
+  function applyPinClasses() {
+    Object.keys(markers).forEach(function (no) {
+      const m = markers[no];
+      const iconEl = m.getElement();
+      if (!iconEl) return;
+      const cls = "car-pin" + (selected === no ? " sel" : "");
+      if (iconEl.dataset.cls !== cls) {
+        iconEl.dataset.cls = cls;
+        iconEl.className = "leaflet-marker-icon leaflet-zoom-animated leaflet-interactive " + cls;
+      }
+      m.setZIndexOffset(selected === no ? 1000 : 0); // 選択中を前面に(重大度では並べない)
+    });
+  }
+
+  // ---- 選択 ----------------------------------------------------------------------
+  // どの車両でも選択できる(停止車両だけが選択対象になるわけではない)。
+  // 選択は「いま表示している車両」を示すだけで、車両の状態は表さない。
+  function select(no, pan) {
+    if (no !== selected) { pin = null; clearPick(); } // 別の車の「過去の位置」や固定窓を残さない
+    selected = no;
+    applyPinClasses();
+    if (pan) {
+      const c = carOf(lastState, no);
+      if (c && c.latlng) map.panTo(c.latlng);
+    }
+    uiNow(); // 次の描画周期を待たずに反映する(押しても無反応に見えるため)
+  }
+
+  // 選択解除。行の再クリックでのトグルにはしない —
+  // 選択中の車へ地図を戻したくて同じ行を押す操作が普通にあるため。
+  function deselect() {
+    selected = null;
+    pin = null;
+    clearPick();
+    applyPinClasses();
+    uiNow();
+  }
+
+  function uiNow() {
+    if (!lastState) return;
+    renderCarList(lastState);
+    renderSelected(lastState);
+    chartKey = "";
+    renderChart();
+  }
+
+  // ---- 車両リスト(表示投影は RallyConsoleView.carRows に委譲) ------------------
+  // 行の DOM は作り直さず使い回す。innerHTML で毎回入れ替えると、押している最中に行が
+  // 差し替わって click が成立せず「クリックしても反応しない」が起きる(mousedown と
+  // mouseup の対象が別ノードになるため。render は 1秒毎に走る)。
+  const rowNodes = new Map(); // carNo(string) -> { tr, td: [...], cache: [] }
+
+  function getRow(no) {
+    let r = rowNodes.get(no);
+    if (r) return r;
+    const tr = document.createElement("tr");
+    tr.dataset.no = no;
+    const td = [];
+    for (let i = 0; i < 6; i++) {
+      const c = document.createElement("td");
+      if (i === 0) c.className = "no mono";
+      else if (i === 2 || i === 4 || i === 5) c.className = "num mono";
+      tr.appendChild(c);
+      td.push(c);
+    }
+    r = { tr: tr, td: td, cache: [] };
+    rowNodes.set(no, r);
+    return r;
+  }
+
+  function setCell(r, i, value, isHtml) {
+    if (r.cache[i] === value) return;
+    r.cache[i] = value;
+    if (isHtml) r.td[i].innerHTML = value;
+    else r.td[i].textContent = value;
+  }
+
+  function renderCarList(state) {
+    const rows = V.carRows(state); // 重大度降順→ゼッケン昇順で整列済み
+    const body = $("carlist-body");
+    const present = new Set();
+    rows.forEach(function (row, i) {
+      const no = String(row.no);
+      present.add(no);
+      const b = row.badge; // {key, label}
+      const r = getRow(no);
+      const cls = row.rowClass + (selected === no ? (row.rowClass ? " " : "") + "sel" : "");
+      if (r.tr.className !== cls) r.tr.className = cls;
+      setCell(r, 0, no);
+      setCell(r, 1, "<span class='badge st-" + b.key + "'><span class='dot'>" +
+        (b.key === "sos" ? "!" : "") + "</span>" + escapeHtml(b.label) + "</span>", true);
+      setCell(r, 2, String(row.spd));
+      setCell(r, 3, String(row.zone));
+      setCell(r, 4, isFinite(row.lastFixAgo) ? row.lastFixAgo + "s" : "–");
+      setCell(r, 5, row.stopSec !== null ? V.fmtSec(row.stopSec) : "–");
+      // 位置が変わった行だけ動かす(毎回 appendChild すると押下中に足元が動く)
+      if (body.children[i] !== r.tr) body.insertBefore(r.tr, body.children[i] || null);
+    });
+    // 消えた車両(イベント切替・リセット)を除去する
+    rowNodes.forEach(function (r, no) {
+      if (!present.has(no)) { r.tr.remove(); rowNodes.delete(no); }
+    });
+    $("car-count").textContent = state.cars.length + "台";
+  }
+
+  // 選択は【押した瞬間】に確定する。離す時まで待つと、1秒毎の再描画で並びが変わったり
+  // 選択パネルが開いて欄がずれたりして、指の下が別の行になり取りこぼす。
+  // 車両選択は取り消しの効く無害な操作なので、押下時確定でよい。
+  $("carlist-body").addEventListener("pointerdown", function (ev) {
+    const tr = ev.target.closest("tr");
+    if (tr && tr.dataset.no) select(tr.dataset.no, true);
+  });
+
+  // ---- 選択中の車両(地図の吹き出しの代わり) ------------------------------------
+  function renderSelected(state) {
+    const p = V.selectedPanel(state, selected);
+    $("sel-empty").hidden = !!p;
+    $("sel-body").className = p ? "on" : "";
+    $("sel-clear").hidden = !p;
+    if (!p) return;
+    $("sel-head").textContent = "#" + p.no;
+    $("sel-status").textContent = p.status;
+    $("sel-speed").textContent = p.speed;
+    $("sel-zone").textContent = p.zone;
+    $("sel-fix").textContent = p.fix;
+    $("sel-stop").textContent = p.stop;
+  }
+
+  $("sel-clear").addEventListener("click", deselect);
+
+  // ---- 速度グラフ(地図の外)と、押した時刻の位置1点 ----------------------------
+  // 走行軌跡を地図に描く代わりの見せ方。守ること:
+  //  - グラフに速度を出すのは SSエリア外だけ(SS内は帯で「対象外」とだけ示す)
+  //  - 地図に出すのは「グラフで押した時刻の位置」1点だけ。並べない・線で結ばない
+  //  - その1点に速度や状態の色を付けない(速度の表現はグラフ側だけ)
+  const chartEl = $("spd-chart");
+  const CH = V.CHART;
+
+  function clearPick() {
+    picked = null;
+    if (histMarker) { map.removeLayer(histMarker); histMarker = null; }
+  }
+
+  function follow() {
+    pin = null;
+    chartKey = "";
+    renderChart();
+  }
+
+  function f1(n) { return n.toFixed(1); }
+
+  function renderChart() {
+    if (selected === null || !detector || !lastState || !carOf(lastState, selected)) {
+      chart = null; chartKey = ""; return;
+    }
+    // コース未登録なら SS の内外が分からないので、速度は出さない(SS 内の速度を出しうるため)
+    const hist = course ? detector.history(selected) : [];
+    const now = viewNow();
+    const win = V.chartWindow(now, pin);
+    const last = hist.length ? hist[hist.length - 1].t : 0;
+    const key = selected + "|" + Math.floor(win.t0 / 1000) + "|" + Math.floor(win.t1 / 1000) + "|" +
+      hist.length + "|" + last + "|" + (picked ? picked.t : "");
+    if (key === chartKey) return;
+    chartKey = key;
+
+    const m = V.chartModel(hist, win, DETECTION_RULES.speedLimitKph);
+    chart = m;
+    let s = "";
+    // 時刻の目盛り線(ラベルは分:秒)
+    m.ticks.forEach(function (tk) {
+      s += "<line x1='" + f1(tk.x) + "' y1='" + CH.y0 + "' x2='" + f1(tk.x) + "' y2='" + CH.y1 + "' stroke='#e6e5df' stroke-width='1'/>";
+      if (tk.label) s += "<text x='" + f1(tk.x) + "' y='" + (CH.y1 + 11) + "' text-anchor='middle'>" + clockStr(tk.t).replace(/^\d+:/, "") + "</text>";
+    });
+    m.yTicks.forEach(function (yt) {
+      s += "<text x='" + (CH.x0 - 4) + "' y='" + f1(yt.y + 3) + "' text-anchor='end'>" + yt.kph + "</text>";
+    });
+    s += "<line x1='" + CH.x0 + "' y1='" + CH.y1 + "' x2='" + CH.x1 + "' y2='" + CH.y1 + "' stroke='#52514e' stroke-width='1'/>";
+    s += "<line x1='" + CH.x0 + "' y1='" + CH.y0 + "' x2='" + CH.x0 + "' y2='" + CH.y1 + "' stroke='#52514e' stroke-width='1'/>";
+
+    // SSエリア内だった時間帯は速度を出さず、帯で「対象外」とだけ示す
+    m.bands.forEach(function (b) {
+      s += "<rect x='" + f1(b.x) + "' y='" + CH.y0 + "' width='" + f1(b.w) + "' height='" + (CH.y1 - CH.y0) + "' fill='#eceae4'/>";
+    });
+
+    // SSエリア外の連続区間ごとに折れ線。基準を超えた部分だけを塗る(基準線より上でクリップ)
+    s += "<clipPath id='spd-over'><rect x='" + CH.x0 + "' y='" + CH.y0 + "' width='" + (CH.x1 - CH.x0) + "' height='" + f1(m.limitY - CH.y0) + "'/></clipPath>";
+    s += "<clipPath id='spd-plot'><rect x='" + CH.x0 + "' y='" + CH.y0 + "' width='" + (CH.x1 - CH.x0) + "' height='" + (CH.y1 - CH.y0) + "'/></clipPath>";
+    m.runs.forEach(function (r) {
+      const pts = r.map(function (p) { return f1(p.x) + "," + f1(p.y); }).join(" ");
+      if (r.length > 1) {
+        s += "<polygon clip-path='url(#spd-over)' fill='#eb6834' fill-opacity='0.28' points='" +
+          f1(r[0].x) + "," + f1(m.limitY) + " " + pts + " " + f1(r[r.length - 1].x) + "," + f1(m.limitY) + "'/>";
+        s += "<polyline clip-path='url(#spd-plot)' fill='none' stroke='#0b0b0b' stroke-width='1.8' stroke-linejoin='round' points='" + pts + "'/>";
+      } else if (r[0].x >= CH.x0 && r[0].x <= CH.x1) {
+        s += "<circle cx='" + f1(r[0].x) + "' cy='" + f1(r[0].y) + "' r='1.8' fill='#0b0b0b'/>";
+      }
+    });
+    s += "<line x1='" + CH.x0 + "' y1='" + f1(m.limitY) + "' x2='" + CH.x1 + "' y2='" + f1(m.limitY) + "' stroke='#c2410c' stroke-width='1' stroke-dasharray='5 3'/>";
+    s += "<text x='" + (CH.x1 - 2) + "' y='" + f1(m.limitY - 3) + "' text-anchor='end' style='fill:#c2410c;font-weight:700'>基準 " + m.limitKph + "km/h</text>";
+    if (!m.hasOutside) {
+      const msg = !course ? "コース未登録のため SS 内外を判定できません(速度は表示しません)"
+        : (m.count ? "この時間帯は SSエリア内(速度は表示しません)" : "この時間帯の記録はありません");
+      s += "<text x='" + ((CH.x0 + CH.x1) / 2) + "' y='" + ((CH.y0 + CH.y1) / 2) + "' text-anchor='middle'>" + msg + "</text>";
+    }
+
+    // 押した時刻の印
+    if (picked && picked.t >= win.t0 && picked.t <= win.t1) {
+      const x = f1(m.xOf(picked.t));
+      const y = f1(m.yOf(typeof picked.spdKph === "number" ? picked.spdKph : 0));
+      s += "<line x1='" + x + "' y1='" + CH.y0 + "' x2='" + x + "' y2='" + CH.y1 + "' stroke='#0b0b0b' stroke-width='1.2'/>";
+      s += "<rect x='" + f1(x - 4.5) + "' y='" + f1(y - 4.5) + "' width='9' height='9' fill='#ffd24a' stroke='#0b0b0b' stroke-width='1.6' transform='rotate(45 " + x + " " + y + ")'/>";
+    }
+    chartEl.innerHTML = s;
+
+    $("spd-sub").textContent = pin
+      ? "(速度超過の証跡 " + clockStr(pin.from) + "〜" + clockStr(pin.to) + "・固定表示)"
+      : "(SSエリア外のみ・" + (REPLAY ? "再生位置まで" : "直近") + CH.winSec + "秒)";
+    $("spd-follow").hidden = !pin;
+    $("spd-clear").hidden = !picked;
+    $("spd-read").innerHTML = picked
+      ? "<b>" + clockStr(picked.t) + "</b> の速度 <b>" +
+        (typeof picked.spdKph === "number" ? Math.round(picked.spdKph) + " km/h" : "不明") +
+        "</b> — この時刻の位置を地図に ◆ で表示中(1点のみ)"
+      : (readMsg || "グラフを押すと、その時刻の位置を地図に1点だけ表示します。");
+    readMsg = "";
+  }
+
+  // 時刻 tMs を押したのと同じ処理。SSエリア内・記録なしの時刻は位置を出さない。
+  function pickTime(tMs) {
+    if (selected === null || !detector) return "nosel";
+    if (!course) return "nocourse"; // SS の内外が分からない時刻の位置は出さない
+    const res = V.pickRecord(detector.history(selected), tMs);
+    if (res.reason !== "ok") {
+      clearPick();
+      readMsg = res.reason === "ss" ? "その時刻は SSエリア内のため、位置は表示しません。" : "その時刻の記録はありません。";
+      chartKey = "";
+      renderChart();
+      return res.reason;
+    }
+    const f = res.rec;
+    picked = { carNo: selected, t: f.t, lat: f.lat, lon: f.lon, spdKph: f.spdKph };
+    const icon = L.divIcon({
+      className: "hist-point", iconSize: [18, 18], iconAnchor: [9, 9],
+      html: "<i></i><span>#" + escapeHtml(selected) + " " + clockStr(f.t) + " の位置</span>",
+    });
+    // 既存の1点を置き換える。複数を同時に出さない(並べると経路の再現になる)。
+    if (histMarker) map.removeLayer(histMarker);
+    histMarker = L.marker([f.lat, f.lon], { icon: icon, interactive: false, zIndexOffset: 900 }).addTo(map);
+    map.panTo([f.lat, f.lon]);
+    chartKey = "";
+    renderChart();
+    return "ok";
+  }
+
+  // 押した瞬間に確定する(車両一覧・アラートと同じ理由)。svg 要素自体は作り直さないので取りこぼさない。
+  chartEl.addEventListener("pointerdown", function (ev) {
+    if (selected === null || !chart) return;
+    ev.preventDefault();
+    const box = chartEl.getBoundingClientRect();
+    const t = V.timeAtX((ev.clientX - box.left) / box.width * CH.width, chart.win);
+    if (t !== null) pickTime(t);
+  });
+  $("spd-clear").addEventListener("click", function () { clearPick(); chartKey = ""; renderChart(); });
+  $("spd-follow").addEventListener("click", follow);
+
+  // ---- アラートフィード(構造は RallyConsoleView.feedEntries に委譲・ノードは使い回す) --------
+  // 時刻は生アラートの t(ms)を clockStr で整形する(検知側のアラートに .clock は無い)。
+  const feedNodes = new Map(); // key -> DOM node(使い回して fresh アニメ/コピー状態を保持)
+  const seenKeys = new Set();
+
+  function copyProto(text, btn) {
+    const restore = function () {
+      const orig = btn.dataset.orig || btn.textContent;
+      btn.dataset.orig = orig;
+      btn.textContent = "コピーしました";
+      setTimeout(function () { btn.textContent = btn.dataset.orig; }, 1200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(restore, function () { restore(); });
+    } else {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = text; document.body.appendChild(ta); ta.select();
+        document.execCommand("copy"); document.body.removeChild(ta);
+      } catch (e) { /* noop */ }
+      restore();
+    }
+  }
+
+  const feedEl = $("alert-feed");
+
+  function renderFeed(state) {
+    const entries = V.feedEntries(state); // 新しい順・投影済み
+    const present = new Set();
+    const ordered = [];
+    entries.slice(0, 100).forEach(function (e) {
+      present.add(e.key);
+      let node = feedNodes.get(e.key);
+      if (!node) {
+        node = document.createElement("div");
+        node.className = "alert lv-" + e.level + (seenKeys.has(e.key) ? "" : " fresh");
+        node.innerHTML =
+          "<div class='a-clock mono'>" + escapeHtml(clockStr(e.t)) + "</div>" +
+          "<div class='a-head'><span class='a-icon'>" + e.icon + "</span>#" + escapeHtml(e.carNo) + " " + escapeHtml(e.title) + "</div>" +
+          "<div class='a-text'></div>" +
+          (e.hasProto ? "<div class='a-proto'><button class='btn proto-copy' type='button'>proto をコピー</button></div>" : "");
+        node.dataset.key = e.key; // クリックは feedEl 側で委譲して拾う
+        const btn = node.querySelector(".proto-copy");
+        if (btn) btn.addEventListener("click", function () {
+          if (node._entry && node._entry.proto) copyProto(node._entry.proto, btn);
+        });
+        node._text = node.querySelector(".a-text");
+        feedNodes.set(e.key, node);
+        seenKeys.add(e.key);
+      }
+      node._entry = e;                                    // 最新の投影(継続系は本文・proto・span が更新される)
+      if (node._text.textContent !== e.text) node._text.textContent = e.text;
+      ordered.push(node);
+    });
+    // 消えたアラート(履歴上限超えで押し出された等)のノードを先に撤去 —
+    // あとの位置合わせで添字がずれないように
+    feedNodes.forEach(function (node, key) {
+      if (!present.has(key)) { node.remove(); feedNodes.delete(key); }
+    });
+    // 位置が変わったノードだけ動かす。毎回 appendChild で全ノードを動かすと、
+    // 新しいアラートが上に入るたびに押下中の帯が足元から動いてクリックが成立しない。
+    ordered.forEach(function (node, i) {
+      if (feedEl.children[i] !== node) feedEl.insertBefore(node, feedEl.children[i] || null);
+    });
+  }
+
+  // アラート帯のクリックは feedEl へ委譲する(帯の並びが変わってもノード単位の
+  // リスナーを取りこぼさない)。車両一覧と同じく押した瞬間に確定する。
+  // 押すとその車を選択して地図をパンする(吹き出しは開かない)。速度超過アラートなら
+  // 速度グラフの時間窓を超過の時間帯へ固定し、証跡を後から見返せるようにする。
+  feedEl.addEventListener("pointerdown", function (ev) {
+    if (ev.target.closest(".proto-copy")) return; // コピーボタンは対象外
+    const n = ev.target.closest(".alert");
+    if (!n || !n._entry) return;
+    const e = n._entry;
+    const no = String(e.carNo);
+    select(no, false);
+    pin = e.span ? { carNo: no, from: e.span.from, to: e.span.to } : null;
+    const c = carOf(lastState, no);
+    const to = c && c.latlng ? c.latlng : e.latlng;
+    if (to) map.panTo(to);
+    chartKey = "";
+    renderChart();
+  });
+
+  // ---- SOS 自動フォーカス ------------------------------------------------------
+  // 新しい SOS は一度だけ、その車を選択して地図をパンする。選択は「いま表示している車両」を
+  // 示すだけで、SOS の車だけが選択対象になるわけではない(どの車両でも選択できる)。
+  // 解除済み(OK 受信後)の SOS を読み込み直しで掴み直さないよう、現に SOS 中の車に限る。
+  const handledSos = new Set();
+  function handleSos(state) {
+    // リプレイでは過去の SOS で赤い帯を出さない・自動選択もしない(ライブの SOS と見間違えない。一覧と件数には出る)。
+    // ライブの SOS は再生バーの「ライブで SOS 発生中」で知らせる。
+    if (REPLAY) return;
+    const sosNos = V.sosCars(state).map(String);
+    $("topbar").classList.toggle("sos-active", sosNos.length > 0);
+    const banner = $("sos-banner");
+    banner.hidden = sosNos.length === 0;
+    if (sosNos.length) {
+      $("sos-banner-cars").textContent = sosNos.map(function (no) { return "#" + no; }).join(" ");
+    }
+    let focus = null; // alerts は新しい順なので、最初に見つかったものが最新
+    state.alerts.forEach(function (a) {
+      if (a.level !== "sos") return;
+      const key = V.alertKey(a);
+      if (handledSos.has(key)) return;
+      handledSos.add(key);
+      if (focus === null && sosNos.indexOf(String(a.carNo)) !== -1) focus = String(a.carNo);
+    });
+    if (focus !== null) select(focus, true);
+  }
+
+  // ---- 描画(1秒毎 + poll 後) --------------------------------------------------
+  function render() {
+    if (REPLAY) {
+      if (!rp.player) return null;
+      detector = rp.player.seek(rp.cursor); // 再生位置までを流した検知エンジンに差し替える
+    }
+    if (!detector) return null;
+    const state = detector.evaluate(viewNow());
+    lastState = state;
+
+    if (REPLAY) {
+      // 巻き戻すと、その時刻にはまだ位置の無い車が出る。ピンを残さない(未来の位置を見せない)
+      const have = {};
+      state.cars.forEach(function (c) { if (c.latlng) have[String(c.no)] = true; });
+      Object.keys(markers).forEach(function (no) {
+        if (!have[no]) { map.removeLayer(markers[no]); delete markers[no]; }
+      });
+    }
+
+    placePins();
+    applyPinClasses();
+
+    // コース未登録時は車両位置にフィット(初回のみ)
+    if (!fitted && state.cars.some(function (c) { return c.latlng; })) {
+      const pts = state.cars.filter(function (c) { return c.latlng; }).map(function (c) { return c.latlng; });
+      map.fitBounds(L.latLngBounds(pts).pad(0.3));
+      fitted = true;
+    }
+
+    renderCarList(state);
+    renderSelected(state);
+    renderChart();
+    renderFeed(state);
+    handleSos(state);
+
+    const k = V.kpi(state);
+    $("kpi-running").textContent = k.running;
+    $("kpi-stopped").textContent = k.stopped;
+    $("kpi-sos").textContent = k.sos;
+    $("kpi-lost").textContent = k.lost;
+    document.querySelector(".kpi[data-k=sos]").classList.toggle("alert-on", k.sos > 0);
+    $("event-clock").textContent = clockStr(viewNow());
+
+    const conn = $("conn");
+    if (REPLAY) {
+      rpRenderBar();
+      conn.classList.toggle("err", !!pollError);
+      $("conn-text").textContent = pollError ? "接続エラー: " + pollError : "リプレイ表示中(ライブではありません)";
+    } else if (pollError) {
+      conn.classList.add("err");
+      $("conn-text").textContent = "接続エラー: " + pollError;
+    } else {
+      conn.classList.remove("err");
+      $("conn-text").textContent = lastPollAt
+        ? "更新 " + Math.round((Date.now() - lastPollAt) / 1000) + "秒前(1秒毎)"
+        : "接続中…";
+    }
+    return state;
+  }
+
+  // ---- リプレイの本体 ------------------------------------------------------------
+  function rpMakeDetector(opts) { return LapDetect.createDetector(course, opts); }
+
+  // state.php の応答(増分)をタイムラインへ足す。init=1 の latest(代表点)は使わない — 全件を先頭から取るため。
+  function rpAppend(res) {
+    (res.points || []).forEach(function (r) { sinceP = Math.max(sinceP, r[0]); });
+    (res.events || []).forEach(function (r) { sinceE = Math.max(sinceE, r[0]); });
+    const resorted = RallyReplay.appendRows(rp.timeline, res.points, res.events);
+    if (resorted) {
+      if (rp.player) rp.player.reset();
+      rp.liveDet = rpMakeDetector(); rp.liveFed = 0;
+    }
+    const had = !!rp.range;
+    const atEnd = had && rp.cursor >= rp.range.t1;
+    rp.range = RallyReplay.range(rp.timeline);
+    if (rp.range && (!had || (atEnd && !rp.playing))) rp.cursor = rp.range.t1; // 最初の記録が届いた時・末尾を見ている時は新着に追従
+    rpControls();
+  }
+
+  function rpControls() {
+    const on = !!(rp.range && rp.player);
+    ["rp-play", "rp-back", "rp-fwd", "rp-slider", "rp-speeding"].forEach(function (id) { $(id).disabled = !on; });
+    if (rp.player && !rp.range) $("rp-time").textContent = "まだ記録がありません";
+  }
+
+  // 全期間のデータを先頭から順に取る(state.php の増分読みを繰り返す。1回 8000点 / 500イベントまで)
+  async function rpLoadAllFrom() {
+    for (;;) {
+      const res = await fetch(API + "state.php?event=" + EVENT + "&key=" + encodeURIComponent(KEY) +
+                              "&sinceP=" + sinceP + "&sinceE=" + sinceE).then(function (r) { return r.json(); });
+      if (!res.ok) throw new Error(res.error || "error");
+      serverOffset = res.now - Date.now();
+      rpAppend(res);
+      $("rp-time").textContent = "読み込み中… " + rp.timeline.length + " 件";
+      if ((res.points || []).length === 0 && (res.events || []).length === 0) break;
+    }
+  }
+
+  async function rpInit() {
+    document.body.classList.add("replay");
+    $("replay-bar").hidden = false;
+    $("rp-live").href = "console.html?event=" + EVENT + "&key=" + encodeURIComponent(KEY);
+    $("rp-live-sos").href = $("rp-live").href;
+    document.title = "リプレイ — " + document.title;
+    $("conn-text").textContent = "過去データを読み込み中…";
+    map.invalidateSize();
+    rp.liveDet = rpMakeDetector();
+    for (;;) { // 読めるまで繰り返す(途中まで読めた分は残り、続きから取る)
+      try { await rpLoadAllFrom(); break; } catch (e) {
+        $("conn").classList.add("err");
+        $("conn-text").textContent = "読み込みエラー: " + e.message + "(再試行します)";
+        await new Promise(function (ok) { setTimeout(ok, POLL_REPLAY_MS); });
+      }
+    }
+    $("conn").classList.remove("err");
+    rp.player = RallyReplay.createPlayer(rpMakeDetector, rp.timeline);
+    if (rp.range) rp.cursor = rp.range.t1; // 最後の時点から始める(スライダーで戻る)
+    rpControls();
+    setInterval(poll, POLL_REPLAY_MS); // 開催中なら新着でタイムラインが伸びる
+    setInterval(rpTick, 250);
+    setInterval(function () { if (!rp.playing) render(); }, 1000); // 停止中も、ライブ SOS の見張りと新着の反映のために回す
+    render();
+  }
+
+  function rpSetPlaying(on) {
+    if (!rp.range) return;
+    if (on && rp.cursor >= rp.range.t1) rp.cursor = rp.range.t0; // 末尾で再生を押したら先頭から
+    rp.playing = on;
+    rp.lastTick = Date.now();
+    render();
+  }
+
+  function rpTick() {
+    if (!rp.playing) return;
+    const now = Date.now();
+    const a = RallyReplay.advance(rp.cursor, now - rp.lastTick, rp.speed, rp.range, true);
+    rp.lastTick = now;
+    rp.cursor = a.cursor;
+    rp.playing = a.playing;
+    render();
+  }
+
+  // 利用者による移動(スライダー・±1分・一覧の行)。グラフで押した「過去の1点」は残さない。
+  function rpSeek(t) {
+    if (!rp.range) return null;
+    rp.cursor = Math.min(rp.range.t1, Math.max(rp.range.t0, t));
+    clearPick();
+    chartKey = "";
+    return render();
+  }
+
+  function rpRenderBar() {
+    if (!rp.range) return;
+    const sl = $("rp-slider");
+    if (Number(sl.min) !== rp.range.t0) sl.min = rp.range.t0;
+    if (Number(sl.max) !== rp.range.t1) sl.max = rp.range.t1;
+    if (!rpDragging && Number(sl.value) !== rp.cursor) sl.value = rp.cursor;
+    $("rp-time").textContent = dateTimeStr(rp.cursor);
+    $("rp-play").textContent = rp.playing ? "⏸ 一時停止" : "▶ 再生";
+
+    // リプレイを見ている間もライブの SOS を見落とさない: 全データを流した検知エンジンを「いま」の時刻で評価する
+    while (rp.liveFed < rp.timeline.length) RallyReplay.feedItem(rp.liveDet, rp.timeline[rp.liveFed++]);
+    const sos = V.sosCars(rp.liveDet.evaluate(estServerNow())).map(function (no) { return "#" + no; });
+    const el = $("rp-live-sos");
+    el.hidden = sos.length === 0;
+    if (sos.length) el.textContent = "⚠ ライブで SOS 発生中 " + sos.join(" ");
+  }
+
+  let rpDragging = false;
+  let rpSeekPending = null;
+  $("rp-slider").addEventListener("input", function () {
+    rpDragging = true;
+    rp.playing = false;
+    rpSeekPending = Number(this.value);
+    // 戻る方向は先頭から流し直す。記録が多いときは、ドラッグ中は時刻だけ出して、離した時に移動する
+    if (rpSeekPending < rp.cursor && rp.timeline.length > 60000) {
+      $("rp-time").textContent = dateTimeStr(rpSeekPending);
+      rpSeekPending = null;
+      return;
+    }
+    // ドラッグ中は描画1回につき1度だけ動かす(戻る方向は先頭から流し直すので重い)
+    requestAnimationFrame(function () {
+      if (rpSeekPending === null) return;
+      const t = rpSeekPending; rpSeekPending = null;
+      rpSeek(t);
+    });
+  });
+  $("rp-slider").addEventListener("change", function () { rpDragging = false; rpSeek(Number(this.value)); });
+  $("rp-play").addEventListener("click", function () { rpSetPlaying(!rp.playing); });
+  $("rp-speed").addEventListener("change", function () { rp.speed = Number(this.value) || 1; });
+  $("rp-back").addEventListener("click", function () { rpSeek(rp.cursor - 60000); });
+  $("rp-fwd").addEventListener("click", function () { rpSeek(rp.cursor + 60000); });
+
+  // ---- 速度超過一覧(全期間。SSエリア外で基準以上が規定秒数続いたもの) -----------
+  function rpOpenSpeeding() {
+    const R = DETECTION_RULES;
+    rp.speeding = RallyReplay.scanSpeeding(rpMakeDetector, rp.timeline);
+    $("spd-list-count").textContent = rp.speeding.length + " 件";
+    $("spd-list-note").textContent = course
+      ? "SSエリア外で " + R.speedLimitKph + " km/h 以上が " + R.speedOverSec + " 秒以上続いた記録(全期間)。行を押すと、その時刻のリプレイと速度グラフを開きます。"
+      : "コース(SSエリア)が未登録のため、速度超過は判定していません。";
+    const body = $("spd-list-body");
+    body.textContent = "";
+    rp.speeding.forEach(function (r, i) {
+      const tr = document.createElement("tr");
+      tr.dataset.i = i;
+      [["", "#" + r.carNo], ["mono", dateTimeStr(r.from).slice(5)], ["mono", clockStr(r.to)],
+       ["num mono", r.overSec + " 秒"], ["num mono", r.maxKph === null ? "–" : r.maxKph + " km/h"]].forEach(function (c) {
+        const td = document.createElement("td");
+        td.className = c[0];
+        td.textContent = c[1];
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+    $("spd-list-csv").disabled = rp.speeding.length === 0;
+    $("spd-list").hidden = false;
+  }
+
+  $("rp-speeding").addEventListener("click", rpOpenSpeeding);
+  $("spd-list-close").addEventListener("click", function () { $("spd-list").hidden = true; });
+  $("spd-list-body").addEventListener("click", function (ev) {
+    const tr = ev.target.closest("tr");
+    const r = tr ? rp.speeding[Number(tr.dataset.i)] : null;
+    if (!r) return;
+    $("spd-list").hidden = true;
+    rp.playing = false;
+    rpSeek(r.at);                                      // その超過の最後の点が届いた時刻
+    select(r.carNo, true);
+    pin = { carNo: r.carNo, from: r.from, to: r.to };  // 速度グラフをその時間帯に固定(アラートを押したときと同じ)
+    chartKey = "";
+    renderChart();
+  });
+  $("spd-list-csv").addEventListener("click", function () {
+    const csv = RallyReplay.speedingCsv(rp.speeding, { fmtTime: dateTimeStr, limitKph: DETECTION_RULES.speedLimitKph });
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }); // BOM 付き(Excel で文字化けしない)
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "rallyflare_" + EVENT + "_speeding.csv";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+
+  if (smooth) setSmooth(true);
+  init();
+})();
+</script>
+</body>
+</html>
