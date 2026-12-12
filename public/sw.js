@@ -12,7 +12,8 @@
 // (ページ・lib・geo.js/detect.js・Leaflet 等の配信物。ruleset.json は画面が読まないので対象外)のいずれかを変更したら
 // VERSION をバンプする。バンプを忘れると、訪問済みブラウザには古いキャッシュが無期限に残り続ける
 // (例: detect.js の閾値修正が反映されず、同一イベントの管制端末間で判定ロジックがずれる)。
-const VERSION = "rally-console-v27"; // v27: コメントの参照先を docs/design-constraints.md へ(動作の変更なし)
+const VERSION = "rally-console-v28"; // v28: トップにライセンス表示と GitHub へのリンク(index.html)
+// v27: v27: コメントの参照先を docs/design-constraints.md へ(動作の変更なし)
 // v26: 使い方ページ(guide-organizer.html / guide-driver.html)を追加し、トップ・競技者ページ・エントリーリストからリンク
 // v24: v24: なめらか表示の既定をオンに(console.html)
 // v23: v23: コース登録はパスキーでログインした所有者か管理者だけ(course-setup / index / console.html)

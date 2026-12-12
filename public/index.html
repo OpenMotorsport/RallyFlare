@@ -9,7 +9,7 @@
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="stylesheet" href="css/base.css?v=27">
+<link rel="stylesheet" href="css/base.css?v=28">
 <style>
   body { max-width: 760px; margin: 0 auto; padding: 32px 20px 60px; }
   .lead { font-size: 15px; color: var(--ink-2); }
@@ -19,6 +19,8 @@
     padding: 6px 14px; margin: 18px 0; background: var(--surface-1);
   }
   .guides { margin: -6px 0 18px; font-size: 14px; }
+  .site-foot { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--ink-2); }
+  .site-foot p { margin: 4px 0; }
   .panel {
     background: var(--surface-1); border: 1px solid var(--border);
     border-radius: 12px; padding: 20px 22px; margin: 18px 0;
@@ -159,7 +161,13 @@
   検知ルール: 停止30秒・SSエリア内の無応答120秒・SSエリア外で60km/h以上が10秒継続 など。
 </div>
 
-<script src="lib/webauthn-util.js?v=27"></script>
+<footer class="site-foot">
+  <p>RallyFlare はオープンソースソフトウェアです(<a href="https://github.com/OpenMotorsport/RallyFlare/blob/main/LICENSE" target="_blank" rel="noopener">BSD-3-Clause ライセンス</a>)。© 2026 OpenMotorsport</p>
+  <p>ソースコード: <a href="https://github.com/OpenMotorsport/RallyFlare" target="_blank" rel="noopener">github.com/OpenMotorsport/RallyFlare</a></p>
+  <p>同梱ライブラリ: Leaflet(<a href="vendor/leaflet/LICENSE?v=28">BSD-2-Clause</a>)・qrcode.js(MIT)。背景地図: © OpenStreetMap contributors・国土地理院</p>
+</footer>
+
+<script src="lib/webauthn-util.js?v=28"></script>
 <script>
 (function () {
   "use strict";
